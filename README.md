@@ -1,2 +1,29 @@
-# italy
-Italy: 4-player card game for phones (GitHub Pages + Supabase)
+# Italy
+
+A 4-player, 2-team card game (29-style) played from four phones. Static site on GitHub Pages, shared state in Supabase.
+
+Play: https://lightxkiron.github.io/italy/ — the host creates a table and shares the link with the 4-letter table code (`#CODE`).
+
+## One-time setup
+
+1. **Supabase project.** Create a new free project (keep it separate from other projects).
+2. **Auth settings** (Authentication):
+   - Providers: turn on **Allow anonymous sign-ins**.
+   - URL Configuration: set **Site URL** to `https://lightxkiron.github.io/italy/` and add the same URL under Redirect URLs.
+3. **Database.** In the SQL editor, run `schema.sql` (creates the `docs` and `hosts` tables, row-level security, Realtime).
+4. **Connect the page.** Put the project URL and the **anon (public) key** into `config.js`. Never use the `service_role` key anywhere in this repo.
+5. **Enable Pages.** Repo Settings → Pages → Deploy from branch `main`, folder `/ (root)`.
+6. **Register the host.** Open the site, tap *Host sign-in*, enter your email, open the emailed link on the same device. Then in the SQL editor run (with your own email):
+
+   ```sql
+   insert into hosts(uid) select id from auth.users where email = 'YOUR_EMAIL_HERE';
+   ```
+
+   Reload the site: you now see *Create a new table*.
+
+## How it works
+
+- The host's browser runs the rules engine and is the only writer of game state. Players write only their own move and join rows.
+- Hands are stored one row per player; the database only lets that player (and the host) read it.
+- Players are anonymous accounts with a display name. Presence (online dots, pause on disconnect) uses Supabase Realtime.
+- Free Supabase projects pause after about a week without activity; resume it from the dashboard before game night.
