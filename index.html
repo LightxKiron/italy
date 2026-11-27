@@ -1,0 +1,1398 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1f5b46"><title>Italy</title></head><body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a felt-green table (partner top, opponents left and right, trick in the middle), then status line, action buttons and the player's own hand fanned along the bottom. */
+:root {
+  --bg: #eef0ea; --fg: #1b211e; --muted: #5c675f; --line: #d6dbd2; --surface: #ffffff;
+  --felt: #1f5b46; --felt-2: #174a3a; --felt-line: #2f7a60; --on-felt: #eaf3ee;
+  --card: #fbf8f0; --card-line: #cfc8b4; --red: #b3262e; --black: #1c1f24;
+  --gold: #e2b040; --accent: #1f6f5a; --accent-fg: #ffffff; --bad: #b3322b; --ok: #1f7a4d;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101412; --fg: #e6ebe7; --muted: #8e9a92; --line: #28312c; --surface: #181e1b;
+    --felt: #17493a; --felt-2: #103629; --felt-line: #286b53; --on-felt: #e2efe8;
+    --accent: #5fc2a3; --accent-fg: #0d1512; --bad: #f08a82; --ok: #62c28f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101412; --fg: #e6ebe7; --muted: #8e9a92; --line: #28312c; --surface: #181e1b;
+  --felt: #17493a; --felt-2: #103629; --felt-line: #286b53; --on-felt: #e2efe8;
+  --accent: #5fc2a3; --accent-fg: #0d1512; --bad: #f08a82; --ok: #62c28f;
+  color-scheme: dark;
+}
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.4;
+  padding-block: 12px 28px;
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+#app { max-width: 520px; margin: 0 auto; }
+h1 { font-size: 1.4rem; margin: 0 0 4px; font-weight: 700; }
+h2 { font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+p { margin: 0 0 10px; }
+.muted { color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+button {
+  font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--accent-fg);
+  border: 0; border-radius: 8px; padding: 10px 14px; min-height: 42px;
+}
+button.quiet { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select {
+  font: inherit; min-height: 42px; padding: 8px 10px; border-radius: 8px; min-width: 0;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; text-align: center; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row.sp { justify-content: space-between; }
+.codechip { font-weight: 700; letter-spacing: 0.2em; font-size: 1.6rem; }
+.seatsel { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.seatsel label { display: grid; grid-template-columns: 7.5rem 1fr; gap: 8px; align-items: center; }
+
+.hud { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.score { display: flex; gap: 14px; font-variant-numeric: tabular-nums; }
+.score b { font-size: 1.15rem; }
+.banner { padding: 9px 12px; border-radius: 8px; margin-bottom: 8px; border: 1px solid var(--line); background: var(--surface); }
+.banner.warn { border-color: var(--gold); }
+.board {
+  background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-2) 100%);
+  border: 2px solid var(--felt-line); border-radius: 18px; color: var(--on-felt);
+  display: grid; grid-template-columns: 76px 1fr 76px; grid-template-rows: auto minmax(168px, auto);
+  grid-template-areas: ". top ." "left center right"; gap: 8px; padding: 10px;
+}
+.seat { font-size: 0.78rem; text-align: center; padding: 6px 4px; border-radius: 10px; border: 1px solid transparent; min-width: 0; }
+.seat.top { grid-area: top; } .seat.left { grid-area: left; align-self: center; } .seat.right { grid-area: right; align-self: center; }
+.seat.turn { border-color: var(--gold); background: rgba(226, 176, 64, 0.14); }
+.seat .nm { font-weight: 700; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat .bd { min-height: 1.1em; opacity: 0.85; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #8a948e; }
+.dot.on { background: #6fdc9d; }
+.center { grid-area: center; position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto 1fr 1fr 1fr; align-items: center; justify-items: center; gap: 2px; }
+.center .info { grid-column: 1 / 4; text-align: center; font-size: 0.8rem; line-height: 1.3; }
+.center .info b { font-size: 1.05rem; }
+.slot { min-height: 58px; display: flex; align-items: center; justify-content: center; }
+.slot.top { grid-column: 2; grid-row: 2; } .slot.left { grid-column: 1; grid-row: 3; } .slot.right { grid-column: 3; grid-row: 3; } .slot.bottom { grid-column: 2; grid-row: 4; }
+.status { margin: 10px 0 8px; min-height: 2.6em; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.hiddentrump { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted); margin-bottom: 8px; }
+
+.card {
+  display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0;
+  width: 42px; height: 60px; padding: 3px 4px; box-sizing: border-box; flex: 0 0 auto;
+  background: var(--card); border: 1px solid var(--card-line); border-radius: 6px; color: var(--black);
+  font-weight: 700; font-size: 0.95rem; line-height: 1.05; text-align: left; cursor: default;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+}
+.card.red { color: var(--red); }
+.card .s { font-size: 1.05rem; }
+.card.mini { width: 36px; height: 52px; font-size: 0.86rem; }
+.card.back { background: repeating-linear-gradient(45deg, #2b4a8a 0 5px, #36589e 5px 10px); border-color: #1d3566; color: transparent; }
+.hand { display: flex; flex-wrap: nowrap; padding: 14px 4px 6px; min-height: 84px; }
+.hand .card { margin-left: -15px; cursor: pointer; transition: transform 0.12s ease; }
+.hand .card:first-child { margin-left: 0; }
+.hand .card.dim { opacity: 0.4; cursor: default; }
+.hand .card.sel { transform: translateY(-12px); border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); z-index: 2; }
+.hand .card.pool { cursor: pointer; }
+.hand .card:focus-visible { outline: 2px solid var(--gold); z-index: 3; }
+.footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gap { margin-top: 10px; }
+.log { font-size: 0.82rem; color: var(--muted); max-height: 200px; overflow-y: auto; }
+.log div { padding: 2px 0; border-top: 1px solid var(--line); }
+.lastrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lastrow .who { font-size: 0.72rem; text-align: center; color: var(--muted); }
+.allhands div { margin-bottom: 8px; font-size: 0.85rem; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 14px; border-radius: 8px; max-width: 88%; z-index: 20; font-size: 0.9rem; }
+@media (prefers-reduced-motion: reduce) { .hand .card { transition: none; } }
+</style>
+
+<div id="app"></div>
+<div id="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
+<script>/* Backend adapter: gives the page the small db / room / user interface it was written against,
+   on top of supabase-js (one `docs` table with row-level security, Realtime, Presence).
+   Needs window.ITALY_CONFIG = { url, anonKey } (public values) and the supabase-js UMD global. */
+(function () {
+  'use strict';
+  var B = { error: null, auth: null };
+  window.ItalyBackend = B;
+  var sb = null, session = null, readyP = null, apis = null;
+
+  function mkErr(e) { return { code: (e && (e.code || e.status)) ? String(e.code || e.status) : 'error', message: (e && e.message) || 'request failed' }; }
+  function seg(path, i) { return path.split('/')[i]; }
+  function snapOf(path, data) { return { id: path.split('/').pop(), exists: data !== undefined && data !== null, data: function () { return data === null ? undefined : data; } }; }
+
+  /* ---------- realtime hub: one channel per table code, listeners keyed by path or collection prefix ---------- */
+  var topics = {};
+  function topicOf(path) { return path.split('/')[1] || ''; }
+  function hubFor(topic) {
+    if (topics[topic]) return topics[topic];
+    var h = { topic: topic, docs: {}, cols: {}, ch: null, n: 0 };
+    topics[topic] = h;
+    h.ch = sb.channel('db:' + topic)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'topic=eq.' + topic }, function (p) { dispatch(h, p); })
+      .subscribe(function (status) { if (status === 'SUBSCRIBED') refreshAll(h); });
+    return h;
+  }
+  function dispatch(h, p) {
+    var path = (p.new && p.new.path) || (p.old && p.old.path);
+    if (!path) return;
+    var ls = h.docs[path];
+    if (ls) {
+      var data = p.eventType === 'DELETE' ? null : p.new.data;
+      ls.slice().forEach(function (l) { l.next(snapOf(path, data)); });
+    }
+    Object.keys(h.cols).forEach(function (pre) {
+      if (path.indexOf(pre + '/') === 0 && path.slice(pre.length + 1).indexOf('/') < 0) h.cols[pre].slice().forEach(function (l) { colFetch(pre).then(l.next, l.err); });
+    });
+  }
+  function refreshAll(h) {
+    Object.keys(h.docs).forEach(function (path) {
+      docGet(path).then(function (s) { (h.docs[path] || []).slice().forEach(function (l) { l.next(s); }); }, function (e) { (h.docs[path] || []).forEach(function (l) { if (l.err) l.err(e); }); });
+    });
+    Object.keys(h.cols).forEach(function (pre) {
+      colFetch(pre).then(function (q) { (h.cols[pre] || []).slice().forEach(function (l) { l.next(q); }); }, function (e) { (h.cols[pre] || []).forEach(function (l) { if (l.err) l.err(e); }); });
+    });
+  }
+  function release(h, map, key, l) {
+    var a = map[key]; if (!a) return;
+    var i = a.indexOf(l); if (i >= 0) a.splice(i, 1);
+    if (!a.length) delete map[key];
+    if (!Object.keys(h.docs).length && !Object.keys(h.cols).length) { try { sb.removeChannel(h.ch); } catch (e) {} delete topics[h.topic]; }
+  }
+
+  /* ---------- db ---------- */
+  async function docGet(path) {
+    var r = await sb.from('docs').select('data').eq('path', path).maybeSingle();
+    if (r.error) throw mkErr(r.error);
+    return snapOf(path, r.data ? r.data.data : null);
+  }
+  async function colFetch(pre) {
+    var r = await sb.from('docs').select('path,data').like('path', pre + '/%');
+    if (r.error) throw mkErr(r.error);
+    var docs = (r.data || []).filter(function (x) { return x.path.slice(pre.length + 1).indexOf('/') < 0; })
+      .map(function (x) { return snapOf(x.path, x.data); });
+    return { docs: docs, size: docs.length, empty: !docs.length };
+  }
+  function docRef(path) {
+    if (path.split('/').length % 2) throw new TypeError('bad doc path ' + path);
+    return {
+      id: path.split('/').pop(), path: path,
+      get: function () { return docGet(path); },
+      set: async function (d) {
+        if (d === null || typeof d !== 'object' || Array.isArray(d)) throw { code: 'invalid_argument', message: 'body must be an object' };
+        var r = await sb.from('docs').upsert({ path: path, data: d });
+        if (r.error) throw mkErr(r.error);
+      },
+      delete: async function () { var r = await sb.from('docs').delete().eq('path', path); if (r.error) throw mkErr(r.error); },
+      onSnapshot: function (next, err) {
+        var h = hubFor(topicOf(path)), l = { next: next, err: err };
+        (h.docs[path] = h.docs[path] || []).push(l);
+        docGet(path).then(next, function (e) { if (err) err(e); });
+        return function () { release(h, h.docs, path, l); };
+      }
+    };
+  }
+  function colRef(pre) {
+    return {
+      path: pre,
+      get: function () { return colFetch(pre); },
+      onSnapshot: function (next, err) {
+        var h = hubFor(topicOf(pre + '/x')), l = { next: next, err: err };
+        (h.cols[pre] = h.cols[pre] || []).push(l);
+        colFetch(pre).then(next, function (e) { if (err) err(e); });
+        return function () { release(h, h.cols, pre, l); };
+      },
+      doc: function (id) { return docRef(pre + '/' + id); }
+    };
+  }
+  var db = { doc: docRef, collection: colRef };
+
+  /* ---------- presence room ---------- */
+  var room = {
+    join: function (name) {
+      return new Promise(function (resolve) {
+        var uid = session.user.id, handlers = [], connected = false, done = false, ch;
+        function peers() {
+          var st = ch.presenceState(), out = [];
+          Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { out.push({ peer: k, by: m.by || k, isMe: k === uid, presence: m }); }); });
+          return out;
+        }
+        function fire() { var p = peers(); handlers.slice().forEach(function (f) { try { f({ peers: p }); } catch (e) {} }); }
+        ch = sb.channel('room:' + name, { config: { presence: { key: uid } } });
+        ch.on('presence', { event: 'sync' }, fire);
+        ch.subscribe(function (status) {
+          connected = status === 'SUBSCRIBED';
+          if (connected) {
+            ch.track({ by: uid }).then(function () { fire(); }, function () {});
+            if (!done) { done = true; resolve(api); }
+          } else if (!done && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')) { done = true; resolve(api); }
+          fire();
+        });
+        var api = {
+          name: name,
+          presence: function (patch) { return ch.track(Object.assign({ by: uid }, patch || {})); },
+          peers: peers,
+          onPeers: function (h) { handlers.push(h); return function () { var i = handlers.indexOf(h); if (i >= 0) handlers.splice(i, 1); }; },
+          connected: function () { return connected; },
+          leave: function () { try { return sb.removeChannel(ch); } catch (e) { return Promise.resolve(); } }
+        };
+      });
+    }
+  };
+
+  /* ---------- user ---------- */
+  var user = {
+    id: async function () { return session ? session.user.id : null; },
+    isOwner: async function () {
+      if (!session || session.user.is_anonymous) return false;
+      var r = await sb.rpc('is_host');
+      return !r.error && r.data === true;
+    },
+    can: async function () { return true; },
+    profiles: async function (ids) {
+      var out = {};
+      if (!ids || !ids.length) return out;
+      var paths = ids.map(function (i) { return 'profiles/' + i; });
+      var r = await sb.from('docs').select('path,data').in('path', paths);
+      if (r.error) return out;
+      (r.data || []).forEach(function (x) { var id = x.path.slice(9); out[id] = { id: id, name: (x.data && x.data.name) || '' }; });
+      return out;
+    },
+    getName: async function () {
+      var s = await docGet('profiles/' + session.user.id);
+      return s.exists ? (s.data().name || '') : '';
+    },
+    setName: async function (name) { await docRef('profiles/' + session.user.id).set({ name: String(name).trim().slice(0, 24) }); }
+  };
+
+  /* ---------- auth ---------- */
+  B.auth = {
+    email: function () { return session && session.user && !session.user.is_anonymous ? (session.user.email || '') : ''; },
+    sendLink: async function (email) {
+      var url = location.origin + location.pathname;
+      var r = await sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: url, shouldCreateUser: true } });
+      if (r.error) throw mkErr(r.error);
+    },
+    signOut: async function () { await sb.auth.signOut(); location.reload(); }
+  };
+
+  async function init() {
+    var cfg = window.ITALY_CONFIG;
+    if (!cfg || !cfg.url || !cfg.anonKey || /YOUR_/.test(cfg.url + cfg.anonKey)) { B.error = 'This site is not connected to its backend yet (config.js is empty).'; return null; }
+    if (!window.supabase || !window.supabase.createClient) { B.error = 'Could not load the backend library.'; return null; }
+    sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    try {
+      var g = await sb.auth.getSession();
+      session = g.data && g.data.session;
+      if (!session) {
+        var a = await sb.auth.signInAnonymously();
+        if (a.error) throw a.error;
+        session = a.data.session;
+      }
+    } catch (e) { B.error = 'Sign-in failed: ' + ((e && e.message) || 'unknown') + '. Anonymous sign-ins must be enabled in the backend.'; return null; }
+    sb.auth.onAuthStateChange(function (ev, s) { if (s) session = s; });
+    apis = { db: db, room: room, user: user };
+    return apis;
+  }
+  window.claude = {
+    use: function (n) {
+      if (!readyP) readyP = init();
+      return readyP.then(function (a) { return a ? (a[n] || null) : null; });
+    }
+  };
+})();
+</script>
+<script>/* Rules engine for the 4-player pair card game. Pure functions over a JSON state.
+   Seats 0..3 run counter-clockwise ("right" = seat+1). Team = seat % 2; partners sit opposite.
+   Cards are ids 0..51: suit = floor(id/13) (0 spades, 1 hearts, 2 diamonds, 3 clubs), rank = id%13+2 (2..14, ace high). */
+(function (root) {
+  'use strict';
+
+  var SYM = ['♠', '♥', '♦', '♣'];
+  var RANKS = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+
+  function suitOf(c) { return Math.floor(c / 13); }
+  function rankOf(c) { return c % 13 + 2; }
+  function isHonor(c) { return rankOf(c) >= 10; }
+  function cardName(c) { var r = rankOf(c); return (RANKS[r] || String(r)) + SYM[suitOf(c)]; }
+  function nx(s) { return (s + 1) % 4; }
+  function teamOf(s) { return s % 2; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function fail(msg) { return { ok: false, err: msg }; }
+  function removeCard(arr, c) { var i = arr.indexOf(c); if (i >= 0) arr.splice(i, 1); }
+
+  function newGame(dealer) {
+    return {
+      v: 1, phase: 'IDLE', dealer: dealer | 0, round: 0, scores: [0, 0], winner: null,
+      hands: [[], [], [], []], pending: [[], [], [], []],
+      bids: [], bidK: 0, call: null, blind: false,
+      bonus: null, bonusBids: [], bonusK: 0,
+      trump: null, mode: null, window: [null, null, null, null],
+      trick: null, trickNo: 0, tricksWon: [0, 0], pile: [], turn: null,
+      last: null, lastRound: null, log: []
+    };
+  }
+
+  function shuffledDeck(rand) {
+    var r = rand || cryptoRand;
+    var d = [], i;
+    for (i = 0; i < 52; i++) d.push(i);
+    for (i = 51; i > 0; i--) {
+      var k = Math.floor(r() * (i + 1));
+      var t = d[i]; d[i] = d[k]; d[k] = t;
+    }
+    return d;
+  }
+  function cryptoRand() {
+    var c = root.crypto;
+    if (c && c.getRandomValues) { var b = new Uint32Array(1); c.getRandomValues(b); return b[0] / 4294967296; }
+    return Math.random();
+  }
+
+  /* ---------- round start ---------- */
+  function startRound(S0, deck) {
+    var S = clone(S0), ev = [];
+    if (S.phase !== 'IDLE' && S.phase !== 'ROUNDEND') return fail('round not finished');
+    if (!Array.isArray(deck) || deck.length !== 52) return fail('bad deck');
+    if (S.phase === 'ROUNDEND') S.dealer = nx(S.dealer);
+    for (var k = 0; k < 4; k++) {
+      var seat = (S.dealer + 1 + k) % 4;
+      S.hands[seat] = deck.slice(k * 5, k * 5 + 5);
+      S.pending[seat] = deck.slice(20 + k * 8, 28 + k * 8);
+    }
+    S.bids = []; S.bidK = 0; S.call = null; S.blind = false;
+    S.bonus = null; S.bonusBids = []; S.bonusK = 0;
+    S.trump = null; S.mode = null; S.window = [null, null, null, null];
+    S.trick = null; S.trickNo = 0; S.tricksWon = [0, 0]; S.pile = [];
+    S.last = null; S.lastRound = null;
+    S.round++; S.phase = 'THROW1'; S.turn = nx(S.dealer);
+    ev.push({ k: 'deal', round: S.round, dealer: S.dealer });
+    return finish(S, ev);
+  }
+
+  function finish(S, ev) {
+    S.log = S.log.concat(ev).slice(-80);
+    return { ok: true, S: S, ev: ev };
+  }
+
+  /* ---------- actions ---------- */
+  function act(S0, seat, a) {
+    if (!a || typeof a.t !== 'string') return fail('bad action');
+    if (!Number.isInteger(seat) || seat < 0 || seat > 3) return fail('bad seat');
+    var S = clone(S0), ev = [], r;
+    switch (S.phase) {
+      case 'THROW1': r = hThrow1(S, seat, a, ev); break;
+      case 'BID': r = hBid(S, seat, a, ev); break;
+      case 'SETTRUMP': r = hSetTrump(S, seat, a, ev); break;
+      case 'BLINDPICK': r = hBlindPick(S, seat, a, ev); break;
+      case 'WINDOW': r = hWindow(S, seat, a, ev); break;
+      case 'BONUS': r = hBonus(S, seat, a, ev); break;
+      case 'PLAY': r = hPlay(S, seat, a, ev); break;
+      default: return fail('no action possible in phase ' + S.phase);
+    }
+    if (r) return r;
+    return finish(S, ev);
+  }
+
+  function dismiss(S, reason, seat, ev) {
+    S.lastRound = { dismissed: reason, by: seat };
+    S.phase = 'ROUNDEND'; S.turn = null;
+    ev.push({ k: 'dismiss', reason: reason, seat: seat });
+    return null;
+  }
+
+  function hThrow1(S, seat, a, ev) {
+    if (seat !== S.turn) return fail('not your turn');
+    if (a.t === 'throw1') {
+      if (S.hands[seat].some(isHonor)) return fail('you hold an honor card');
+      return dismiss(S, 'throw1', seat, ev);
+    }
+    if (a.t === 'continue1') {
+      S.phase = 'BID'; S.bidK = 0; S.turn = (S.dealer + 1) % 4;
+      return null;
+    }
+    return fail('bad action');
+  }
+
+  function hBid(S, seat, a, ev) {
+    if (a.t !== 'bid') return fail('bad action');
+    if (seat !== S.turn) return fail('not your turn');
+    var lvl = a.level | 0, cur = S.call ? S.call.level : 0;
+    if (lvl !== 0 && lvl !== 7 && lvl !== 8) return fail('call 7, 8 or pass');
+    if (lvl !== 0 && lvl <= cur) return fail('call must be higher');
+    S.bids.push({ seat: seat, level: lvl });
+    if (lvl) S.call = { seat: seat, level: lvl };
+    ev.push({ k: 'bid', seat: seat, level: lvl });
+    S.bidK++;
+    if (lvl === 8 || S.bidK === 4) {
+      if (!S.call) { S.call = { seat: S.dealer, level: 7, forced: true }; ev.push({ k: 'forced', seat: S.dealer }); }
+      S.phase = 'SETTRUMP'; S.turn = S.call.seat;
+    } else {
+      S.turn = (S.dealer + 1 + S.bidK) % 4;
+    }
+    return null;
+  }
+
+  function dealRest(S, skip) {
+    for (var s = 0; s < 4; s++) {
+      if (s === skip) continue;
+      S.hands[s] = S.hands[s].concat(S.pending[s]);
+      S.pending[s] = [];
+    }
+  }
+
+  function hSetTrump(S, seat, a, ev) {
+    if (seat !== S.turn) return fail('not your turn');
+    if (a.t === 'settrump') {
+      if (S.hands[seat].indexOf(a.card) < 0) return fail('card not in your hand');
+      removeCard(S.hands[seat], a.card);
+      S.trump = { card: a.card, suit: suitOf(a.card), setter: seat, revealed: false };
+      S.mode = 'normal';
+      dealRest(S, -1);
+      S.phase = 'WINDOW'; S.turn = null;
+      ev.push({ k: 'trumpset', seat: seat });
+      return null;
+    }
+    if (a.t === 'blind') {
+      if (!S.call || !S.call.forced) return fail('only the forced dealer can pick blind');
+      S.blind = true;
+      dealRest(S, S.dealer);
+      S.phase = 'BLINDPICK'; S.turn = S.dealer;
+      ev.push({ k: 'blind', seat: seat });
+      return null;
+    }
+    return fail('bad action');
+  }
+
+  function hBlindPick(S, seat, a, ev) {
+    if (a.t !== 'blindpick') return fail('bad action');
+    if (seat !== S.dealer) return fail('not your turn');
+    var pool = S.pending[seat];
+    var i = a.index;
+    if (!Number.isInteger(i) || i < 0 || i >= pool.length) return fail('bad index');
+    var card = pool[i];
+    S.hands[seat] = S.hands[seat].concat(pool.filter(function (_, j) { return j !== i; }));
+    S.pending[seat] = [];
+    S.trump = { card: card, suit: suitOf(card), setter: seat, revealed: false };
+    S.mode = 'normal';
+    S.phase = 'WINDOW'; S.turn = null;
+    ev.push({ k: 'trumpset', seat: seat });
+    return null;
+  }
+
+  function throwReason(S, seat) {
+    if (!S.hands[seat].some(isHonor)) return 'throw13';
+    if (S.trump && seat === S.trump.setter &&
+        !S.hands[seat].some(function (c) { return suitOf(c) === S.trump.suit; })) return 'throwvoid';
+    return null;
+  }
+
+  function hWindow(S, seat, a, ev) {
+    if (a.t !== 'window') return fail('bad action');
+    if (S.window[seat] !== null) return fail('already answered');
+    if (a.choice === 'throw') {
+      var why = throwReason(S, seat);
+      if (!why) return fail('you may not throw');
+      return dismiss(S, why, seat, ev);
+    }
+    if (a.choice !== 'continue') return fail('bad choice');
+    S.window[seat] = 'continue';
+    if (S.window.every(function (x) { return x; })) {
+      S.phase = 'BONUS'; S.bonusK = 0; S.turn = nx(S.trump.setter);
+      ev.push({ k: 'phase', p: 'BONUS' });
+    }
+    return null;
+  }
+
+  function hBonus(S, seat, a, ev) {
+    if (a.t !== 'bonus') return fail('bad action');
+    if (seat !== S.turn) return fail('not your turn');
+    var lvl = a.level | 0, cur = S.bonus ? S.bonus.level : 9;
+    if (lvl !== 0 && (lvl < 10 || lvl > 13)) return fail('bonus is 10 to 13 or pass');
+    if (lvl !== 0 && lvl <= cur) return fail('bonus must be higher');
+    S.bonusBids.push({ seat: seat, level: lvl });
+    if (lvl) S.bonus = { seat: seat, level: lvl };
+    ev.push({ k: 'bonusbid', seat: seat, level: lvl });
+    S.bonusK++;
+    if (lvl === 13 || S.bonusK === 4) {
+      var leader;
+      if (S.bonus) {
+        S.mode = 'bonus';
+        S.hands[S.trump.setter].push(S.trump.card);
+        S.call.cancelled = true;
+        S.trump = { card: null, suit: null, setter: null, revealed: true };
+        leader = S.bonus.seat;
+        ev.push({ k: 'bonuswon', seat: S.bonus.seat, level: S.bonus.level });
+      } else {
+        leader = nx(S.trump.setter);
+      }
+      S.phase = 'PLAY'; S.trickNo = 0;
+      S.trick = { plays: [], led: null }; S.turn = leader;
+    } else {
+      S.turn = (S.trump.setter + 1 + S.bonusK) % 4;
+    }
+    return null;
+  }
+
+  /* what the player on turn may play */
+  function playOptions(S, seat) {
+    if (S.phase !== 'PLAY' || S.turn !== seat) return null;
+    var hand = S.hands[seat], T = S.trump, tr = S.trick;
+    if (!tr.plays.length) return { cards: hand.slice(), reveal: null };
+    var led = tr.led;
+    var hasLed = hand.some(function (c) { return suitOf(c) === led; });
+    var cards = hasLed ? hand.filter(function (c) { return suitOf(c) === led; }) : hand.slice();
+    var reveal = null;
+    if (!hasLed && S.mode === 'normal' && !T.revealed && !(seat === T.setter && led === T.suit)) {
+      var h2 = seat === T.setter ? hand.concat([T.card]) : hand;
+      var f = h2.filter(function (c) { return suitOf(c) === T.suit; });
+      reveal = { cards: f.length ? f : h2.slice() };
+    }
+    return { cards: cards, reveal: reveal };
+  }
+
+  function trickWinner(S) {
+    var tr = S.trick, led = tr.led, T = S.trump.suit, best = null;
+    if (T !== null && led !== T) {
+      tr.plays.forEach(function (p) {
+        if (p.counted && suitOf(p.card) === T && (!best || rankOf(p.card) > rankOf(best.card))) best = p;
+      });
+    }
+    if (!best) {
+      tr.plays.forEach(function (p) {
+        if (suitOf(p.card) === led && (!best || rankOf(p.card) > rankOf(best.card))) best = p;
+      });
+    }
+    return best.seat;
+  }
+
+  function hPlay(S, seat, a, ev) {
+    if (a.t !== 'play') return fail('bad action');
+    if (seat !== S.turn) return fail('not your turn');
+    var opt = playOptions(S, seat), T = S.trump, card = a.card;
+    if (!Number.isInteger(card)) return fail('bad card');
+    if (a.reveal) {
+      if (!opt.reveal) return fail('you cannot ask for the trump now');
+      if (opt.reveal.cards.indexOf(card) < 0) return fail('after revealing you must play a trump card');
+      T.revealed = true;
+      S.hands[T.setter].push(T.card);
+      ev.push({ k: 'reveal', seat: seat, card: T.card, suit: T.suit });
+    } else if (opt.cards.indexOf(card) < 0) {
+      return fail('illegal card');
+    }
+    var tr = S.trick;
+    if (!tr.plays.length) {
+      tr.led = suitOf(card);
+      if (S.mode === 'bonus' && T.suit === null) { T.suit = tr.led; ev.push({ k: 'trumpsuit', suit: T.suit }); }
+    }
+    removeCard(S.hands[seat], card);
+    tr.plays.push({ seat: seat, card: card, counted: S.mode === 'bonus' ? true : !!T.revealed });
+    ev.push({ k: 'play', seat: seat, card: card });
+    if (tr.plays.length < 4) { S.turn = nx(seat); return null; }
+
+    var w = trickWinner(S);
+    S.tricksWon[teamOf(w)]++;
+    S.pile = S.pile.concat(tr.plays.map(function (p) { return p.card; }));
+    S.last = { plays: tr.plays, winner: w };
+    ev.push({ k: 'trick', winner: w, n: S.trickNo + 1 });
+    S.trickNo++;
+    S.trick = { plays: [], led: null };
+    if (S.trickNo === 13) return scoreRound(S, ev);
+    if (S.trickNo === 12 && S.mode === 'normal' && !S.trump.revealed) return dismiss(S, 'trumpunrevealed', S.trump.setter, ev);
+    S.turn = w;
+    return null;
+  }
+
+  /* ---------- scoring ---------- */
+  function computeDelta(mode, call, bonus, tw) {
+    var d = [0, 0], B, O, N;
+    if (mode === 'bonus') {
+      N = bonus.level; B = teamOf(bonus.seat); O = 1 - B;
+      d[B] = (tw[B] >= N ? 1 : -1) * (N + 3);
+      d[O] = (tw[O] >= 13 - N ? 1 : -1) * (13 - N);
+    } else {
+      N = call.level; B = teamOf(call.seat); O = 1 - B;
+      d[B] = (tw[B] >= N ? 1 : -1) * N;
+      d[O] = (tw[O] >= 5 ? 1 : -1) * 5;
+    }
+    return d;
+  }
+
+  function decide(sc) {
+    var a = sc[0], b = sc[1];
+    if (a >= 52 || b >= 52) {
+      if (a >= 52 && b >= 52) return a === b ? null : (a > b ? 0 : 1);
+      return a >= 52 ? 0 : 1;
+    }
+    if (a <= -52 || b <= -52) return a <= -52 ? 1 : 0;
+    return null;
+  }
+
+  function scoreRound(S, ev) {
+    var d = computeDelta(S.mode, S.call, S.bonus, S.tricksWon);
+    S.scores = [S.scores[0] + d[0], S.scores[1] + d[1]];
+    S.lastRound = {
+      scored: true, delta: d, tricks: S.tricksWon.slice(), mode: S.mode,
+      level: S.mode === 'bonus' ? S.bonus.level : S.call.level,
+      by: S.mode === 'bonus' ? S.bonus.seat : S.call.seat
+    };
+    S.winner = decide(S.scores);
+    S.phase = S.winner === null ? 'ROUNDEND' : 'GAMEOVER';
+    S.turn = null;
+    ev.push({ k: 'score', delta: d, scores: S.scores.slice() });
+    return null;
+  }
+
+  /* ---------- views ---------- */
+  function waiting(S) {
+    switch (S.phase) {
+      case 'THROW1': case 'BID': case 'SETTRUMP': case 'BLINDPICK': case 'BONUS': case 'PLAY': return [S.turn];
+      case 'WINDOW': return [0, 1, 2, 3].filter(function (s) { return S.window[s] === null; });
+      default: return [];
+    }
+  }
+
+  function publicView(S) {
+    var T = S.trump;
+    return {
+      phase: S.phase, dealer: S.dealer, round: S.round, scores: S.scores.slice(), winner: S.winner, turn: S.turn,
+      bids: S.bids, call: S.call ? { seat: S.call.seat, level: S.call.level, forced: !!S.call.forced, cancelled: !!S.call.cancelled } : null,
+      bonus: S.bonus, bonusBids: S.bonusBids, mode: S.mode,
+      trump: T ? { set: true, revealed: !!T.revealed, suit: T.revealed ? T.suit : null,
+                   card: (T.revealed && T.card !== null) ? T.card : null, setter: T.setter } : null,
+      window: S.window.map(function (x) { return !!x; }),
+      handCounts: S.hands.map(function (h) { return h.length; }),
+      poolCounts: S.pending.map(function (p) { return p.length; }),
+      trick: S.trick, trickNo: S.trickNo, tricksWon: S.tricksWon.slice(),
+      last: S.last, lastRound: S.lastRound, log: S.log.slice(-30)
+    };
+  }
+
+  function handView(S, seat) {
+    var T = S.trump;
+    var hidden = (T && S.mode === 'normal' && !T.revealed && T.setter === seat) ? T.card : null;
+    return {
+      hand: S.hands[seat].slice().sort(function (a, b) { return suitOf(a) - suitOf(b) || rankOf(b) - rankOf(a); }),
+      hiddenTrump: hidden,
+      pool: (S.phase === 'BLINDPICK' && seat === S.dealer) ? S.pending[seat].length : 0
+    };
+  }
+
+  var api = {
+    suitOf: suitOf, rankOf: rankOf, isHonor: isHonor, cardName: cardName, teamOf: teamOf, SYM: SYM,
+    newGame: newGame, shuffledDeck: shuffledDeck, startRound: startRound, act: act,
+    playOptions: playOptions, throwReason: throwReason, waiting: waiting,
+    publicView: publicView, handView: handView, computeDelta: computeDelta, decide: decide
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.Engine = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+(function () {
+  'use strict';
+  var E = window.Engine;
+  function $(id) { return document.getElementById(id); }
+  function add(n, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(n, x); }); return; }
+    n.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  function el(tag, props) {
+    var n = document.createElement(tag);
+    if (props) {
+      for (var k in props) {
+        var v = props[k];
+        if (v == null || v === false) continue;
+        if (k === 'class') n.className = v;
+        else if (k === 'text') n.textContent = v;
+        else if (k.slice(0, 2) === 'on') n[k] = v;
+        else if (k === 'data') { for (var d in v) n.setAttribute('data-' + d, v[d]); }
+        else if (v === true) n.setAttribute(k, '');
+        else n.setAttribute(k, v);
+      }
+    }
+    for (var i = 2; i < arguments.length; i++) add(n, arguments[i]);
+    return n;
+  }
+  function J(x) { return JSON.parse(JSON.stringify(x)); }
+  function noop() {}
+
+  var C = { db: null, room: null, user: null };
+  var APP = { uid: null, isHost: false, code: null, T: null, H: null, joins: [], names: {}, online: {}, nameKey: '',
+              named: null, unsubs: [], tables: [], blocked: null, ready: false };
+  var G = null;
+  var UI = { sel: null, poolSel: null, busy: false, logOpen: false, lastOpen: false, hostView: false, viewSeat: null,
+             sentSeq: 0, dealerPick: 0, codeInput: '' };
+  var watching = {};
+  var chain = Promise.resolve();
+  function enqueue(fn) { chain = chain.then(fn).catch(function (e) { toast(errText(e)); }); return chain; }
+
+  var toastT = null;
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 4500); }
+  function errText(e) { if (e && typeof e === 'object') return (e.code ? e.code + ': ' : '') + (e.message || ''); return String(e); }
+
+  function tRef(code) { return C.db.doc('tables/' + code); }
+  function hRef(code, uid) { return C.db.doc('hands/' + code + '/u/' + uid); }
+  function sRef(code) { return C.db.doc('secret/' + code); }
+  function iRef(uid, code) { return C.db.doc('intents/' + code + '/u/' + uid); }
+
+  /* ---------- names ---------- */
+  function nameOf(uid) { return (uid && APP.names[uid]) || (uid === APP.uid ? 'You' : 'Player'); }
+  function seatName(T, seat) { var u = T.seats[seat]; return u ? nameOf(u) : 'Seat ' + (seat + 1); }
+  function ensureNames() {
+    var ids = [];
+    function push(u) { if (u && ids.indexOf(u) < 0) ids.push(u); }
+    if (APP.uid) push(APP.uid);
+    (APP.joins || []).forEach(push);
+    var seats = G ? G.seats : (APP.T ? APP.T.seats : []);
+    (seats || []).forEach(push);
+    var key = ids.join(',');
+    if (key === APP.nameKey || !C.user || !ids.length) return;
+    APP.nameKey = key;
+    C.user.profiles(ids).then(function (ps) {
+      ids.forEach(function (id) { if (ps[id] && ps[id].name) APP.names[id] = ps[id].name; });
+      render();
+    }).catch(noop);
+  }
+
+  /* ---------- host: persistence and engine control ---------- */
+  function newG(code) {
+    return { code: code, S: E.newGame(0), seats: [null, null, null, null], lastSeq: {}, errors: {}, paused: [], v: 0, status: 'lobby' };
+  }
+  function optsFor(S, seat) {
+    var o = {};
+    if (S.phase === 'THROW1' && S.turn === seat) o.throw1 = !S.hands[seat].some(E.isHonor);
+    if (S.phase === 'WINDOW' && S.window[seat] === null) o.throwWhy = E.throwReason(S, seat);
+    if (S.phase === 'PLAY' && S.turn === seat) { var p = E.playOptions(S, seat); o.cards = p.cards; o.reveal = p.reveal ? p.reveal.cards : null; }
+    return o;
+  }
+  async function persist() {
+    G.v++;
+    var S = G.S, jobs = [];
+    jobs.push(sRef(G.code).set(J({ S: S, seats: G.seats, lastSeq: G.lastSeq, v: G.v, status: G.status, hostUid: APP.uid })));
+    if (G.status === 'playing') {
+      for (var s = 0; s < 4; s++) {
+        var u = G.seats[s];
+        if (!u || u === APP.uid) continue;
+        var hv = E.handView(S, s);
+        jobs.push(hRef(G.code, u).set(J({ v: G.v, hand: hv.hand, hiddenTrump: hv.hiddenTrump, pool: hv.pool, opts: optsFor(S, s) })));
+      }
+    }
+    await Promise.all(jobs);
+    await tRef(G.code).set(J({
+      v: G.v, status: G.status, seats: G.seats, hostUid: APP.uid,
+      pub: G.status === 'playing' ? E.publicView(S) : null, acks: G.lastSeq, errors: G.errors, paused: G.paused
+    }));
+  }
+  function hostAct(seat, a) {
+    enqueue(async function () {
+      if (G.paused.length) { toast('Paused: a player is offline'); return; }
+      var r = E.act(G.S, seat, a);
+      if (!r.ok) { toast(r.err); return; }
+      G.S = r.S; UI.sel = null; UI.poolSel = null; render();
+      await persist();
+    });
+  }
+  function onIntent(uid, d) {
+    if (!d || typeof d.seq !== 'number' || d.seq <= (G.lastSeq[uid] || 0)) return;
+    enqueue(async function () {
+      if (d.seq <= (G.lastSeq[uid] || 0)) return;
+      G.lastSeq[uid] = d.seq;
+      var seat = G.seats.indexOf(uid);
+      if (seat < 0 || G.status !== 'playing') return;
+      if (G.paused.length) G.errors[uid] = { seq: d.seq, msg: 'The game is paused' };
+      else {
+        var r = E.act(G.S, seat, d.a);
+        if (r.ok) { G.S = r.S; delete G.errors[uid]; } else G.errors[uid] = { seq: d.seq, msg: r.err };
+      }
+      render();
+      await persist();
+    });
+  }
+  function watchIntents() {
+    G.seats.forEach(function (u) {
+      if (!u || u === APP.uid || watching[u]) return;
+      watching[u] = true;
+      APP.unsubs.push(iRef(u, G.code).onSnapshot(function (s) { if (s.exists) onIntent(u, s.data()); }, noop));
+    });
+  }
+  function dealNext() {
+    enqueue(async function () {
+      var r = E.startRound(G.S, E.shuffledDeck());
+      if (!r.ok) { toast(r.err); return; }
+      G.S = r.S; UI.sel = null; render();
+      await persist();
+    });
+  }
+  function startGame() {
+    if (G.seats.some(function (u) { return !u; })) { toast('Seat all four players first'); return; }
+    var S = E.newGame(UI.dealerPick | 0);
+    G.S = E.startRound(S, E.shuffledDeck()).S; G.status = 'playing';
+    watchIntents(); render(); enqueue(persist);
+  }
+  function endTable() { G.status = 'ended'; render(); enqueue(persist); }
+  function setSeat(i, uid) {
+    for (var j = 0; j < 4; j++) if (uid && G.seats[j] === uid) G.seats[j] = null;
+    G.seats[i] = uid || null;
+    ensureNames(); render(); enqueue(persist);
+  }
+  var missingSince = {};
+  function pauseTick() {
+    if (!G || G.status !== 'playing' || !APP.named || !APP.named.connected()) return;
+    updateOnline();
+    var now = Date.now(), miss = [];
+    G.seats.forEach(function (u, s) {
+      if (!u || u === APP.uid) return;
+      if (APP.online[u]) delete missingSince[s];
+      else { if (!missingSince[s]) missingSince[s] = now; if (now - missingSince[s] > 12000) miss.push(s); }
+    });
+    if (JSON.stringify(miss) !== JSON.stringify(G.paused)) { G.paused = miss; render(); enqueue(persist); }
+  }
+  setInterval(pauseTick, 3000);
+
+  /* ---------- table entry ---------- */
+  var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  function genCode() {
+    var b = new Uint8Array(4), s = '';
+    window.crypto.getRandomValues(b);
+    for (var i = 0; i < 4; i++) s += CODE_CHARS[b[i] % CODE_CHARS.length];
+    return s;
+  }
+  function unsubAll() { APP.unsubs.forEach(function (f) { try { f(); } catch (e) {} }); APP.unsubs = []; watching = {}; }
+  function updateOnline() {
+    var o = {};
+    if (APP.named) APP.named.peers().forEach(function (p) { if (p.by) o[p.by] = true; });
+    APP.online = o;
+  }
+  async function joinRoom(code) {
+    if (!C.room) return;
+    try {
+      var r = await C.room.join('t-' + code.toLowerCase());
+      APP.named = r;
+      r.presence({ role: APP.isHost ? 'host' : 'player' }).catch(noop);
+      r.onPeers(function () { updateOnline(); render(); }, noop);
+      updateOnline();
+    } catch (e) { APP.named = null; }
+  }
+  async function enterTable() {
+    var code = APP.code;
+    try { location.hash = code; } catch (e) {}
+    APP.T = null; APP.H = null; UI.sel = null; UI.poolSel = null; UI.busy = false; UI.viewSeat = null; APP.joins = []; APP.nameKey = '';
+    unsubAll();
+    if (APP.isHost && G && G.code === code) {
+      APP.unsubs.push(C.db.collection('joins/' + code + '/u').onSnapshot(function (q) {
+        APP.joins = q.docs.map(function (d) { return d.id; }); ensureNames(); render();
+      }, function (e) { toast(errText(e)); }));
+      if (G.status === 'playing') watchIntents();
+    } else {
+      try { await C.db.doc('joins/' + code + '/u/' + APP.uid).set({ code: code, at: new Date().toISOString() }); }
+      catch (e) { toast('Could not join: ' + errText(e)); }
+      APP.unsubs.push(tRef(code).onSnapshot(function (s) {
+        APP.T = s.exists ? s.data() : null;
+        if (UI.busy && APP.T && APP.T.acks && (APP.T.acks[APP.uid] || 0) >= UI.sentSeq) {
+          UI.busy = false;
+          var er = APP.T.errors && APP.T.errors[APP.uid];
+          if (er && er.seq === UI.sentSeq) toast(er.msg);
+        }
+        ensureNames(); render();
+      }, function (e) { toast(errText(e)); }));
+      APP.unsubs.push(hRef(code, APP.uid).onSnapshot(function (s) { APP.H = s.exists ? s.data() : null; render(); }, noop));
+    }
+    joinRoom(code);
+    ensureNames(); render();
+  }
+  async function createTable() {
+    var code = null;
+    for (var i = 0; i < 8; i++) {
+      var c = genCode(), s = await sRef(c).get();
+      if (!s.exists) { code = c; break; }
+    }
+    if (!code) { toast('Try again'); return; }
+    G = newG(code); APP.code = code;
+    await enterTable();
+    enqueue(persist);
+  }
+  async function resumeTable(code) {
+    var s = await sRef(code).get();
+    if (!s.exists) { toast('No saved table ' + code); return false; }
+    var d = s.data();
+    G = { code: code, S: d.S, seats: d.seats, lastSeq: d.lastSeq || {}, errors: {}, paused: [], v: d.v || 0, status: d.status || 'lobby' };
+    APP.code = code;
+    await enterTable();
+    return true;
+  }
+  async function joinTable(code) {
+    code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 4) { toast('Table codes have 4 letters or numbers'); return; }
+    if (APP.isHost) { if (!(await resumeTable(code))) return; return; }
+    APP.code = code; G = null;
+    await enterTable();
+  }
+  function leaveTable() {
+    unsubAll();
+    if (APP.named) { APP.named.leave().catch(noop); }
+    APP.code = null; APP.T = null; APP.H = null; G = null; APP.named = null;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    loadTables(); render();
+  }
+  async function loadTables() {
+    if (!APP.isHost || !C.db) return;
+    try {
+      var q = await C.db.collection('secret').get();
+      APP.tables = q.docs.map(function (d) { var x = d.data(); return { code: d.id, round: x.S ? x.S.round : 0, scores: x.S ? x.S.scores : [0, 0], status: x.status }; });
+    } catch (e) { APP.tables = []; }
+    render();
+  }
+
+  /* ---------- player actions ---------- */
+  function actSeat() { return APP.isHost ? (UI.viewSeat != null ? UI.viewSeat : G.seats.indexOf(APP.uid)) : null; }
+  function doAct(a) {
+    if (APP.isHost) {
+      var seat = actSeat();
+      if (seat == null || seat < 0) { toast('You are not seated. Use Host view to play a seat.'); return; }
+      hostAct(seat, a); return;
+    }
+    if (UI.busy) return;
+    var seq = Math.max(Date.now(), (UI.sentSeq || 0) + 1);
+    UI.sentSeq = seq; UI.busy = true; UI.sel = null; UI.poolSel = null; render();
+    iRef(APP.uid, APP.code).set({ seq: seq, a: a }).catch(function (e) { toast(errText(e)); UI.busy = false; render(); });
+    setTimeout(function () { if (UI.busy && UI.sentSeq === seq) { UI.busy = false; render(); } }, 7000);
+  }
+
+  /* ---------- view model ---------- */
+  function currentT() {
+    if (APP.isHost && G) {
+      return { v: G.v, status: G.status, seats: G.seats, hostUid: APP.uid,
+               pub: G.status === 'playing' ? E.publicView(G.S) : null, acks: G.lastSeq, errors: G.errors, paused: G.paused };
+    }
+    return APP.T;
+  }
+  function viewData(T) {
+    var me, hand, opts, synced = true;
+    if (APP.isHost) {
+      me = UI.viewSeat != null ? UI.viewSeat : T.seats.indexOf(APP.uid);
+      if (me < 0) me = 0;
+      hand = E.handView(G.S, me); opts = optsFor(G.S, me);
+    } else {
+      me = T.seats.indexOf(APP.uid);
+      var H = APP.H;
+      hand = H ? { hand: H.hand, hiddenTrump: H.hiddenTrump, pool: H.pool } : { hand: [], hiddenTrump: null, pool: 0 };
+      synced = !!H && H.v === T.v;
+      opts = synced ? (H.opts || {}) : {};
+      if (me < 0) { me = 0; hand = { hand: [], hiddenTrump: null, pool: 0 }; opts = {}; synced = false; }
+    }
+    return { me: me, hand: hand, opts: opts, synced: synced, seated: T.seats.indexOf(APP.uid) >= 0 };
+  }
+
+  /* ---------- rendering ---------- */
+  function render() {
+    var root = $('app');
+    if (!root) return;
+    root.textContent = '';
+    if (APP.blocked) { root.appendChild(blockedScreen()); return; }
+    if (!APP.ready) { root.appendChild(el('p', { class: 'muted', text: 'Connecting' })); return; }
+    if (APP.needName) { root.appendChild(nameScreen()); return; }
+    if (!APP.code) { root.appendChild(homeScreen()); return; }
+    var T = currentT();
+    if (!T) { root.appendChild(el('div', { class: 'stack' }, el('p', { class: 'muted', text: 'Looking for table ' + APP.code })), leaveBtn()); return; }
+    if (T.status === 'ended') { root.appendChild(el('div', { class: 'stack' }, el('div', { class: 'panel' }, el('h1', { text: 'Table closed' }), el('p', { class: 'muted', text: 'The host ended table ' + APP.code + '.' })), leaveBtn())); return; }
+    root.appendChild(T.status === 'lobby' ? lobbyScreen(T) : gameScreen(T));
+  }
+  function leaveBtn() { return el('div', { class: 'footer' }, el('button', { class: 'quiet', text: 'Back', onclick: leaveTable })); }
+
+  function blockedScreen() {
+    return el('div', { class: 'panel stack' }, el('h1', { text: 'Italy' }), el('p', { text: APP.blocked }));
+  }
+
+  function nameScreen() {
+    var inp = el('input', { id: 'name-in', maxlength: '24', autocomplete: 'off', placeholder: 'Your name', value: UI.nameInput || '', 'aria-label': 'Your name' });
+    inp.oninput = function () { UI.nameInput = inp.value; };
+    function go() {
+      var n = (inp.value || '').trim();
+      if (!n) { toast('Type a name first'); return; }
+      C.user.setName(n).then(function () {
+        APP.names[APP.uid] = n; APP.needName = false; APP.nameKey = '';
+        try { localStorage.setItem('italy-name', n); } catch (e) {}
+        render(); afterReady();
+      }, function (e) { toast(errText(e)); });
+    }
+    inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    return el('div', { class: 'stack' },
+      el('div', null, el('h1', { text: 'Italy' }), el('p', { class: 'muted', text: 'Four players, two teams, one table code.' })),
+      el('div', { class: 'panel stack' }, el('h2', { text: 'What should the others call you?' }), el('div', { class: 'row' }, inp, el('button', { text: 'Continue', data: { act: 'setname' }, onclick: go }))));
+  }
+
+  function hostSignIn() {
+    var B = window.ItalyBackend && window.ItalyBackend.auth;
+    if (!B) return null;
+    var mail = B.email();
+    if (APP.isHost) return el('div', { class: 'row sp muted' }, el('span', { text: 'Signed in as host' + (mail ? ' · ' + mail : '') }), el('button', { class: 'quiet', text: 'Sign out', onclick: function () { B.signOut(); } }));
+    if (mail) return el('div', { class: 'panel stack' }, el('h2', { text: 'Host sign-in' }),
+      el('p', { text: 'You are signed in as ' + mail + ', but this account is not registered as a host yet. Finish the host step in the README, then reload.' }),
+      el('button', { class: 'quiet', text: 'Sign out', onclick: function () { B.signOut(); } }));
+    if (!UI.hostForm) return el('div', null, el('button', { class: 'quiet', text: 'Host sign-in', data: { act: 'hostform' }, onclick: function () { UI.hostForm = true; render(); } }));
+    var inp = el('input', { id: 'host-email', type: 'email', autocomplete: 'email', placeholder: 'host email', value: UI.email || '', 'aria-label': 'Host email' });
+    inp.oninput = function () { UI.email = inp.value; };
+    return el('div', { class: 'panel stack' }, el('h2', { text: 'Host sign-in' }),
+      UI.mailSent ? el('p', { text: 'Link sent. Open it on this device, then you come back here signed in.' }) : null,
+      el('div', { class: 'row' }, inp, el('button', { text: 'Email me a link', data: { act: 'sendlink' }, onclick: function () {
+        var e = (inp.value || '').trim(); if (!e) { toast('Type your email'); return; }
+        B.sendLink(e).then(function () { UI.mailSent = true; render(); }, function (er) { toast(errText(er)); });
+      } })));
+  }
+
+  function homeScreen() {
+    var inp = el('input', { class: 'code', id: 'code-in', maxlength: '4', autocomplete: 'off', value: UI.codeInput, 'aria-label': 'Table code', placeholder: 'CODE' });
+    inp.oninput = function () { UI.codeInput = inp.value.toUpperCase(); };
+    var s = el('div', { class: 'stack' },
+      el('div', null, el('h1', { text: 'Italy' }), el('p', { class: 'muted', text: 'Four players, two teams, one table code.' })),
+      el('div', { class: 'panel stack' },
+        el('h2', { text: 'Join a table' }),
+        el('div', { class: 'row' }, inp, el('button', { text: 'Join', data: { act: 'join' }, onclick: function () { joinTable(inp.value); } }))));
+    if (APP.isHost) {
+      var list = el('div', { class: 'stack' });
+      APP.tables.forEach(function (t) {
+        list.appendChild(el('div', { class: 'row sp' },
+          el('span', null, el('b', { text: t.code }), ' ', el('span', { class: 'muted', text: 'round ' + t.round + ' · ' + t.scores[0] + ' to ' + t.scores[1] + (t.status === 'ended' ? ' · closed' : '') })),
+          el('button', { class: 'quiet', text: 'Resume', onclick: function () { resumeTable(t.code); } })));
+      });
+      s.appendChild(el('div', { class: 'panel stack' }, el('h2', { text: 'You are the host' }),
+        el('button', { text: 'Create a new table', data: { act: 'create' }, onclick: createTable }),
+        APP.tables.length ? el('div', { class: 'stack' }, el('h2', { text: 'Your tables' }), list) : null));
+    }
+    var hs = hostSignIn(); if (hs) s.appendChild(hs);
+    return s;
+  }
+
+  function lobbyScreen(T) {
+    var s = el('div', { class: 'stack' });
+    var link = location.href.split('#')[0] + '#' + APP.code;
+    s.appendChild(el('div', { class: 'panel stack' }, el('h2', { text: 'Table code' }), el('div', { class: 'codechip', text: APP.code }),
+      APP.isHost ? el('div', { class: 'row' }, el('button', { class: 'quiet', text: 'Copy invite link', onclick: function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { toast('Invite link copied'); }, function () { toast(link); });
+        else toast(link);
+      } })) : el('p', { class: 'muted', text: 'Waiting for the host to seat you and start.' })));
+    var teamName = ['Team A', 'Team B', 'Team A', 'Team B'];
+    if (APP.isHost) {
+      var people = [APP.uid].concat((APP.joins || []).filter(function (u) { return u !== APP.uid; }));
+      var form = el('div', { class: 'seatsel' });
+      for (var i = 0; i < 4; i++) (function (i) {
+        var sel = el('select', { id: 'seat-' + i, 'aria-label': 'Seat ' + (i + 1) }, el('option', { value: '', text: 'Empty' }));
+        people.forEach(function (u) { var o = el('option', { value: u, text: nameOf(u) }); if (T.seats[i] === u) o.selected = true; sel.appendChild(o); });
+        sel.onchange = function () { setSeat(i, sel.value); };
+        form.appendChild(el('label', null, el('span', { text: 'Seat ' + (i + 1) + ' · ' + teamName[i] }), sel));
+      })(i);
+      var dsel = el('select', { id: 'dealer-pick', 'aria-label': 'First dealer' });
+      for (var d = 0; d < 4; d++) { var o = el('option', { value: String(d), text: 'Seat ' + (d + 1) }); if (UI.dealerPick === d) o.selected = true; dsel.appendChild(o); }
+      dsel.onchange = function () { UI.dealerPick = Number(dsel.value); };
+      s.appendChild(el('div', { class: 'panel stack' }, el('h2', { text: 'Seats' }),
+        el('p', { class: 'muted', text: 'Partners sit opposite: seats 1 and 3 are one team, 2 and 4 the other. Play runs seat 1, 2, 3, 4.' }),
+        form, el('label', { class: 'row' }, el('span', { text: 'First dealer' }), dsel),
+        el('button', { text: 'Start game', data: { act: 'start' }, onclick: startGame })));
+      s.appendChild(el('div', { class: 'muted', text: (APP.joins || []).length + ' player(s) have joined with this code.' }));
+    } else {
+      var list = el('div', { class: 'panel stack' }, el('h2', { text: 'Seats' }));
+      for (var k = 0; k < 4; k++) list.appendChild(el('div', { class: 'row sp' }, el('span', { class: 'muted', text: 'Seat ' + (k + 1) + ' · ' + teamName[k] }), el('b', { text: T.seats[k] ? nameOf(T.seats[k]) : 'Empty' })));
+      s.appendChild(list);
+    }
+    s.appendChild(leaveBtn());
+    return s;
+  }
+
+  var SUITCLS = ['', 'red', 'red', ''];
+  function faceCard(c, mini) {
+    return el('span', { class: 'card ' + SUITCLS[E.suitOf(c)] + (mini ? ' mini' : ''), 'aria-label': E.cardName(c) },
+      el('span', { text: E.rankOf(c) > 10 ? { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[E.rankOf(c)] : String(E.rankOf(c)) }),
+      el('span', { class: 's', text: E.SYM[E.suitOf(c)] }));
+  }
+  function posOf(me, seat) { return ['bottom', 'right', 'top', 'left'][(seat - me + 4) % 4]; }
+
+  function gameScreen(T) {
+    var pub = T.pub;
+    if (!pub) return el('p', { class: 'muted', text: 'Waiting for the game to start' });
+    var V = viewData(T), wrap = el('div', null);
+    wrap.appendChild(hud(T, V));
+    if (T.paused && T.paused.length) wrap.appendChild(el('div', { class: 'banner warn', text: 'Paused. Waiting for ' + T.paused.map(function (s) { return seatName(T, s); }).join(', ') + ' to reconnect.' }));
+    if (!V.seated && !APP.isHost) wrap.appendChild(el('div', { class: 'banner', text: 'You are watching. The host has not seated you.' }));
+    wrap.appendChild(board(T, V));
+    wrap.appendChild(statusArea(T, V));
+    wrap.appendChild(handArea(T, V));
+    wrap.appendChild(footer(T, V));
+    if (APP.isHost && UI.hostView) wrap.appendChild(hostPanel(T));
+    if (UI.logOpen) wrap.appendChild(logPanel(T));
+    if (UI.lastOpen) wrap.appendChild(lastPanel(T, V));
+    return wrap;
+  }
+
+  function hud(T, V) {
+    var pub = T.pub, mt = V.me % 2;
+    return el('div', { class: 'hud' },
+      el('span', null, el('b', { text: APP.code }), el('span', { class: 'muted', text: '  Round ' + pub.round + ' · to 52' })),
+      el('span', { class: 'score' }, el('span', null, 'Us ', el('b', { text: pub.scores[mt] })), el('span', null, 'Them ', el('b', { text: pub.scores[1 - mt] }))));
+  }
+
+  function board(T, V) {
+    var pub = T.pub, b = el('div', { class: 'board' });
+    [1, 2, 3].forEach(function (d) {
+      var seat = (V.me + d) % 4, pos = ['right', 'top', 'left'][d - 1];
+      var badges = [];
+      if (pub.dealer === seat) badges.push('Dealer');
+      if (pub.call && !pub.call.cancelled && pub.call.seat === seat) badges.push('Call ' + pub.call.level);
+      if (pub.mode === 'bonus' && pub.bonus && pub.bonus.seat === seat) badges.push('Bonus ' + pub.bonus.level);
+      var on = APP.online[T.seats[seat]];
+      b.appendChild(el('div', { class: 'seat ' + pos + (pub.turn === seat ? ' turn' : '') },
+        el('div', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, seat)),
+        el('div', { text: (pub.handCounts[seat] + (pub.phase === 'BLINDPICK' && seat === pub.dealer ? (pub.poolCounts[seat] || 0) : 0)) + ' cards' }),
+        el('div', { class: 'bd', text: badges.join(' · ') })));
+    });
+    var c = el('div', { class: 'center' }, el('div', { class: 'info' }, trumpInfo(T, V)));
+    var slots = {};
+    ['top', 'left', 'right', 'bottom'].forEach(function (p) { slots[p] = el('div', { class: 'slot ' + p }); c.appendChild(slots[p]); });
+    if (pub.trick) pub.trick.plays.forEach(function (p) { slots[posOf(V.me, p.seat)].appendChild(faceCard(p.card)); });
+    b.appendChild(c);
+    return b;
+  }
+
+  function trumpInfo(T, V) {
+    var pub = T.pub, tr = pub.trump, out = [];
+    if (pub.mode === 'bonus') {
+      out.push(el('div', null, 'Bonus ', el('b', { text: pub.bonus.level }), ' by ' + seatName(T, pub.bonus.seat)));
+      out.push(el('div', null, tr && tr.suit != null ? ['Trump ', el('b', { text: E.SYM[tr.suit] })] : 'First lead sets trump'));
+    } else if (tr) {
+      out.push(el('div', null, pub.call ? ['Call ', el('b', { text: pub.call.level }), ' by ' + seatName(T, pub.call.seat)] : null));
+      out.push(el('div', null, tr.revealed ? ['Trump ', el('b', { text: E.SYM[tr.suit] }), ' (' + E.cardName(tr.card) + ')'] : 'Trump face down'));
+    } else if (pub.call) out.push(el('div', null, 'Call ', el('b', { text: pub.call.level }), ' by ' + seatName(T, pub.call.seat)));
+    else out.push(el('div', { text: 'No call yet' }));
+    var tw = pub.tricksWon, mt = V.me % 2;
+    if (pub.phase === 'PLAY') out.push(el('div', { text: 'Tricks: us ' + tw[mt] + ' · them ' + tw[1 - mt] }));
+    return out;
+  }
+
+  var WHY = { throw1: 'had no honor in the first 5 cards', throw13: 'had no honor in all 13 cards', throwvoid: 'held no other card of the trump suit' };
+  function fmtEv(T, e) {
+    var n = function (s) { return seatName(T, s); };
+    switch (e.k) {
+      case 'deal': return 'Round ' + e.round + ' dealt by ' + n(e.dealer);
+      case 'bid': return n(e.seat) + (e.level ? ' called ' + e.level : ' passed');
+      case 'forced': return n(e.seat) + ' must call 7';
+      case 'trumpset': return n(e.seat) + ' set the trump face down';
+      case 'blind': return n(e.seat) + ' will pick the trump blind';
+      case 'bonusbid': return n(e.seat) + (e.level ? ' bid bonus ' + e.level : ' passed on bonus');
+      case 'bonuswon': return n(e.seat) + ' won the bonus bid at ' + e.level;
+      case 'trumpsuit': return 'Trump is ' + E.SYM[e.suit];
+      case 'reveal': return n(e.seat) + ' asked for the trump: ' + E.cardName(e.card);
+      case 'play': return n(e.seat) + ' played ' + E.cardName(e.card);
+      case 'trick': return n(e.winner) + ' won trick ' + e.n;
+      case 'dismiss': return e.reason === 'trumpunrevealed' ? 'Round void: trump was never revealed' : n(e.seat) + ' threw the round and ' + WHY[e.reason];
+      case 'score': return 'Score ' + e.scores[0] + ' to ' + e.scores[1];
+      default: return null;
+    }
+  }
+
+  function btn(label, key, fn, disabled, quiet) {
+    return el('button', { text: label, class: quiet ? 'quiet' : '', data: { act: key }, disabled: !!disabled, onclick: fn });
+  }
+
+  function statusArea(T, V) {
+    var pub = T.pub, me = V.me, mine = pub.turn === me, o = V.opts, ph = pub.phase;
+    var locked = (T.paused && T.paused.length) || (!APP.isHost && (!V.synced || UI.busy));
+    var text = '', btns = [], who = function (s) { return seatName(T, s); };
+    var act = function (a) { return function () { doAct(a); }; };
+    switch (ph) {
+      case 'THROW1':
+        if (mine) {
+          text = 'Look at your first 5 cards. You may throw the round only if none is a 10 or higher.';
+          btns = [btn('Throw round', 'throw1', act({ t: 'throw1' }), locked || !o.throw1, true), btn('Continue', 'continue1', act({ t: 'continue1' }), locked)];
+        } else text = 'Waiting for ' + who(pub.turn) + ' to look at their cards.';
+        break;
+      case 'BID': {
+        var cur = pub.call ? pub.call.level : 0;
+        var hist = pub.bids.map(function (b) { return who(b.seat) + (b.level ? ' ' + b.level : ' pass'); }).join(' · ');
+        if (mine) {
+          text = 'Your call.' + (hist ? ' So far: ' + hist : '');
+          btns = [btn('Pass', 'pass', act({ t: 'bid', level: 0 }), locked, true), btn('Call 7', 'call7', act({ t: 'bid', level: 7 }), locked || cur >= 7), btn('Call 8', 'call8', act({ t: 'bid', level: 8 }), locked || cur >= 8)];
+        } else text = 'Waiting for ' + who(pub.turn) + ' to call.' + (hist ? ' So far: ' + hist : '');
+        break;
+      }
+      case 'SETTRUMP':
+        if (mine) {
+          var forced = pub.call && pub.call.forced;
+          text = forced
+            ? 'Nobody called, so you must call 7. Tap a card to set as the face-down trump, or pick the trump blind from the cards still to be dealt.'
+            : 'You called ' + pub.call.level + '. Tap a card to set as the face-down trump.';
+          btns = [btn('Set selected as trump', 'settrump', function () { if (UI.sel != null) doAct({ t: 'settrump', card: UI.sel }); }, locked || UI.sel == null)];
+          if (forced) btns.push(btn('Pick blind from 8 unseen', 'blind', act({ t: 'blind' }), locked, true));
+        } else text = 'Waiting for ' + who(pub.turn) + ' to set the trump.';
+        break;
+      case 'BLINDPICK':
+        if (me === pub.dealer) {
+          text = 'Tap one of your 8 unseen cards. You will see it, and it becomes the face-down trump.';
+          btns = [btn('Pick this card', 'blindpick', function () { if (UI.poolSel != null) doAct({ t: 'blindpick', index: UI.poolSel }); }, locked || UI.poolSel == null)];
+        } else text = 'Waiting for ' + who(pub.dealer) + ' to pick the trump.';
+        break;
+      case 'WINDOW':
+        if (!pub.window[me]) {
+          text = 'All 13 cards are dealt. Look at your hand.' + (o.throwWhy ? (o.throwWhy === 'throwvoid' ? ' You hold no other card of the trump suit, so you may throw.' : ' You have no honor card, so you may throw.') : '');
+          btns = [btn('Continue', 'window-continue', act({ t: 'window', choice: 'continue' }), locked)];
+          if (o.throwWhy) btns.unshift(btn('Throw round', 'window-throw', act({ t: 'window', choice: 'throw' }), locked, true));
+        } else {
+          var left = [0, 1, 2, 3].filter(function (s) { return !pub.window[s]; });
+          text = 'Waiting for ' + left.map(who).join(', ') + '.';
+        }
+        break;
+      case 'BONUS': {
+        var bl = pub.bonus ? pub.bonus.level : 9;
+        var bh = pub.bonusBids.map(function (b) { return who(b.seat) + (b.level ? ' ' + b.level : ' pass'); }).join(' · ');
+        if (mine) {
+          text = 'Bonus call? You need that many tricks. Setter speaks last.' + (bh ? ' So far: ' + bh : '');
+          btns = [btn('No bonus', 'bonus0', act({ t: 'bonus', level: 0 }), locked, true)];
+          [10, 11, 12, 13].forEach(function (l) { btns.push(btn('Bonus ' + l, 'bonus' + l, act({ t: 'bonus', level: l }), locked || l <= bl)); });
+        } else text = 'Waiting for ' + who(pub.turn) + ' on bonus.' + (bh ? ' So far: ' + bh : '');
+        break;
+      }
+      case 'PLAY':
+        if (mine) {
+          var sel = UI.sel;
+          var canPlay = sel != null && o.cards && o.cards.indexOf(sel) >= 0;
+          var canRev = sel != null && o.reveal && o.reveal.indexOf(sel) >= 0;
+          text = pub.trick && pub.trick.plays.length ? 'Your turn. ' + (o.reveal ? 'You have no card of the led suit.' : 'Follow suit if you can.') : 'Your lead.';
+          btns = [btn('Play selected', 'play', function () { doAct({ t: 'play', card: UI.sel }); }, locked || !canPlay)];
+          if (o.reveal) btns.push(btn('Ask trump reveal and play', 'reveal', function () { doAct({ t: 'play', card: UI.sel, reveal: true }); }, locked || !canRev, true));
+        } else text = 'Waiting for ' + who(pub.turn) + ' to play.';
+        break;
+      case 'ROUNDEND': case 'GAMEOVER': {
+        var lr = pub.lastRound, mt = me % 2;
+        if (lr && lr.dismissed) text = lr.dismissed === 'trumpunrevealed' ? 'Round void: the trump was never revealed. No score.' : who(lr.by) + ' threw the round (' + WHY[lr.dismissed] + '). No score.';
+        else if (lr) {
+          var made = lr.tricks[lr.by % 2] >= lr.level;
+          text = (lr.mode === 'bonus' ? 'Bonus ' : 'Call ') + lr.level + ' by ' + who(lr.by) + (made ? ' made. ' : ' failed. ') + 'Tricks: us ' + lr.tricks[mt] + ', them ' + lr.tricks[1 - mt] + '. Score change: us ' + (lr.delta[mt] > 0 ? '+' : '') + lr.delta[mt] + ', them ' + (lr.delta[1 - mt] > 0 ? '+' : '') + lr.delta[1 - mt] + '.';
+        }
+        if (ph === 'GAMEOVER') text += ' Game over: ' + (pub.winner === mt ? 'your team wins.' : 'the other team wins.');
+        else if (APP.isHost) btns = [btn('Deal next round', 'next', dealNext)];
+        else text += ' Waiting for the host to deal.';
+        break;
+      }
+    }
+    var s = el('div', null, el('div', { class: 'status', text: text, 'aria-live': 'polite' }));
+    if (btns.length) s.appendChild(el('div', { class: 'actions' }, btns));
+    return s;
+  }
+
+  function onCardTap(c, pub, V) {
+    if (pub.turn !== V.me) return;
+    if (pub.phase === 'PLAY') {
+      var legal = (V.opts.cards || []).concat(V.opts.reveal || []);
+      if (legal.indexOf(c) < 0) return;
+    } else if (pub.phase !== 'SETTRUMP') return;
+    UI.sel = UI.sel === c ? null : c; render();
+  }
+
+  function handArea(T, V) {
+    var pub = T.pub, wrap = el('div', null);
+    if (V.hand.hiddenTrump != null) wrap.appendChild(el('div', { class: 'hiddentrump' }, 'Your face-down trump', faceCard(V.hand.hiddenTrump, true)));
+    var h = el('div', { class: 'hand', role: 'group', 'aria-label': 'Your hand' });
+    var legal = null;
+    if (pub.phase === 'PLAY' && pub.turn === V.me) { legal = {}; (V.opts.cards || []).concat(V.opts.reveal || []).forEach(function (c) { legal[c] = 1; }); }
+    if (pub.phase === 'BLINDPICK' && V.me === pub.dealer && V.hand.pool) {
+      for (var i = 0; i < V.hand.pool; i++) (function (i) {
+        h.appendChild(el('button', { class: 'card back pool' + (UI.poolSel === i ? ' sel' : ''), data: { pool: i }, 'aria-label': 'Unseen card ' + (i + 1), onclick: function () { UI.poolSel = UI.poolSel === i ? null : i; render(); } }));
+      })(i);
+    } else {
+      V.hand.hand.forEach(function (c) {
+        var cls = 'card ' + SUITCLS[E.suitOf(c)] + (UI.sel === c ? ' sel' : '') + (legal && !legal[c] ? ' dim' : '');
+        var r = E.rankOf(c);
+        h.appendChild(el('button', { class: cls, data: { card: c }, 'aria-label': E.cardName(c), onclick: function () { onCardTap(c, pub, V); } },
+          el('span', { text: r > 10 ? { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] : String(r) }), el('span', { class: 's', text: E.SYM[E.suitOf(c)] })));
+      });
+    }
+    wrap.appendChild(h);
+    return wrap;
+  }
+
+  function footer(T, V) {
+    var f = el('div', { class: 'footer' });
+    f.appendChild(el('button', { class: 'quiet', text: UI.logOpen ? 'Hide log' : 'Log', onclick: function () { UI.logOpen = !UI.logOpen; render(); } }));
+    f.appendChild(el('button', { class: 'quiet', text: UI.lastOpen ? 'Hide last trick' : 'Last trick', onclick: function () { UI.lastOpen = !UI.lastOpen; render(); } }));
+    if (APP.isHost) {
+      f.appendChild(el('button', { class: 'quiet', text: UI.hostView ? 'Hide host view' : 'Host view', data: { act: 'hostview' }, onclick: function () { UI.hostView = !UI.hostView; if (!UI.hostView) UI.viewSeat = null; render(); } }));
+      f.appendChild(el('button', { class: 'danger', text: 'End table', onclick: function () { if (UI.confirmEnd) { UI.confirmEnd = false; endTable(); } else { UI.confirmEnd = true; toast('Tap End table again to close it for everyone'); setTimeout(function () { UI.confirmEnd = false; }, 5000); } } }));
+    }
+    f.appendChild(el('button', { class: 'quiet', text: 'Leave', onclick: leaveTable }));
+    return f;
+  }
+
+  function hostPanel(T) {
+    var S = G.S, p = el('div', { class: 'panel stack allhands gap' }, el('h2', { text: 'Host view: all hands' }));
+    var sel = el('select', { id: 'view-seat', 'aria-label': 'Play as seat' });
+    for (var i = 0; i < 4; i++) { var o = el('option', { value: String(i), text: 'Play as ' + seatName(T, i) }); if (actSeat() === i) o.selected = true; sel.appendChild(o); }
+    sel.onchange = function () { UI.viewSeat = Number(sel.value); UI.sel = null; render(); };
+    p.appendChild(sel);
+    for (var s = 0; s < 4; s++) {
+      var cards = S.hands[s].slice().sort(function (a, b) { return E.suitOf(a) - E.suitOf(b) || E.rankOf(b) - E.rankOf(a); }).map(E.cardName).join(' ');
+      p.appendChild(el('div', null, el('b', { text: seatName(T, s) + ': ' }), cards || 'none'));
+    }
+    if (S.trump && S.trump.card != null) p.appendChild(el('div', null, el('b', { text: 'Face-down trump: ' }), E.cardName(S.trump.card) + (S.trump.revealed ? ' (revealed)' : '')));
+    return p;
+  }
+  function logPanel(T) {
+    var d = el('div', { class: 'panel log gap' });
+    T.pub.log.slice().reverse().forEach(function (e) { var t = fmtEv(T, e); if (t) d.appendChild(el('div', { text: t })); });
+    return d;
+  }
+  function lastPanel(T, V) {
+    var pub = T.pub, d = el('div', { class: 'panel gap' }, el('h2', { text: 'Last trick' }));
+    if (!pub.last) { d.appendChild(el('p', { class: 'muted', text: 'No trick played yet this round.' })); return d; }
+    var row = el('div', { class: 'lastrow' });
+    pub.last.plays.forEach(function (p) {
+      row.appendChild(el('div', null, faceCard(p.card, true), el('div', { class: 'who', text: seatName(T, p.seat) + (p.seat === pub.last.winner ? ' (won)' : '') })));
+    });
+    d.appendChild(row);
+    return d;
+  }
+
+  /* ---------- boot ---------- */
+  function afterReady() {
+    var h = '';
+    try { h = (location.hash || '').slice(1).toUpperCase(); } catch (e) {}
+    Promise.resolve(APP.isHost ? loadTables() : null).then(function () {
+      if (/^[A-Z0-9]{4}$/.test(h)) return joinTable(h);
+      render();
+    }).then(ensureNames);
+  }
+  async function boot() {
+    render();
+    var C0 = window.claude, B = window.ItalyBackend || {};
+    if (!C0 || !C0.use) { APP.blocked = 'The game could not start.'; render(); return; }
+    var got = await Promise.all([C0.use('db'), C0.use('room'), C0.use('user')]);
+    C.db = got[0]; C.room = got[1]; C.user = got[2];
+    if (!C.db || !C.user) { APP.blocked = B.error || 'Could not connect. Check your internet and reload.'; render(); return; }
+    APP.uid = await C.user.id();
+    if (!APP.uid) { APP.blocked = 'Could not sign in. Reload the page.'; render(); return; }
+    APP.isHost = await C.user.isOwner();
+    var nm = '';
+    try { nm = await C.user.getName(); } catch (e) {}
+    if (nm) APP.names[APP.uid] = nm;
+    APP.ready = true;
+    if (!nm) {
+      try { UI.nameInput = localStorage.getItem('italy-name') || ''; } catch (e) {}
+      APP.needName = true; render(); return;
+    }
+    afterReady();
+  }
+  window.addEventListener('hashchange', function () { /* the page controls the hash itself */ });
+  boot();
+})();
+</script>
+
+</body></html>
