@@ -25,6 +25,7 @@ Play: https://lightxkiron.github.io/italy/ — the host creates a table and shar
 
 - The host's browser runs the rules engine and is the only writer of game state. Players write only their own move and join rows.
 - Hands are stored one row per player; the database only lets that player (and the host) read it.
+- Asking for the trump is its own step: tap *Ask trump reveal* (no card needed), then play a trump card if you hold one. The revealed card shows in the middle for 2 s, and a finished trick stays on the table for 1.5 s with its winner highlighted. The host's page times both, so keep it in the foreground.
 - Players are anonymous accounts with a display name. Presence (online dots, pause on disconnect) uses Supabase Realtime.
 - Free Supabase projects pause after about a week without activity; resume it from the dashboard before game night.
 
