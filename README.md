@@ -27,3 +27,11 @@ Play: https://lightxkiron.github.io/italy/ — the host creates a table and shar
 - Hands are stored one row per player; the database only lets that player (and the host) read it.
 - Players are anonymous accounts with a display name. Presence (online dots, pause on disconnect) uses Supabase Realtime.
 - Free Supabase projects pause after about a week without activity; resume it from the dashboard before game night.
+
+## Practice with bots
+
+On the host's Seats screen every seat has a *Bot (practice)* option, so you can play alone (you in a seat plus three bots, or all four seats as bots and just watch) or mix friends and bots.
+
+- Bots run only in the host's page, so keep it open. They write nothing to the database.
+- Bots are simple: they call 7 only with three or more honors, never bid a bonus, follow suit, and try to win a trick only when it is cheap.
+- Bots never count as offline, so they cannot pause the game. While a real player is disconnected, bots stand still like everyone else.

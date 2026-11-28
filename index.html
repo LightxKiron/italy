@@ -748,11 +748,12 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   function iRef(uid, code) { return C.db.doc('intents/' + code + '/u/' + uid); }
 
   /* ---------- names ---------- */
-  function nameOf(uid) { return (uid && APP.names[uid]) || (uid === APP.uid ? 'You' : 'Player'); }
+  function isBot(u) { return typeof u === 'string' && u.indexOf('bot-') === 0; }
+  function nameOf(uid) { if (isBot(uid)) return 'Bot ' + uid.slice(4); return (uid && APP.names[uid]) || (uid === APP.uid ? 'You' : 'Player'); }
   function seatName(T, seat) { var u = T.seats[seat]; return u ? nameOf(u) : 'Seat ' + (seat + 1); }
   function ensureNames() {
     var ids = [];
-    function push(u) { if (u && ids.indexOf(u) < 0) ids.push(u); }
+    function push(u) { if (u && !isBot(u) && ids.indexOf(u) < 0) ids.push(u); }
     if (APP.uid) push(APP.uid);
     (APP.joins || []).forEach(push);
     var seats = G ? G.seats : (APP.T ? APP.T.seats : []);
@@ -784,7 +785,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     if (G.status === 'playing') {
       for (var s = 0; s < 4; s++) {
         var u = G.seats[s];
-        if (!u || u === APP.uid) continue;
+        if (!u || u === APP.uid || isBot(u)) continue;
         var hv = E.handView(S, s);
         jobs.push(hRef(G.code, u).set(J({ v: G.v, hand: hv.hand, hiddenTrump: hv.hiddenTrump, pool: hv.pool, opts: optsFor(S, s) })));
       }
@@ -822,7 +823,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   }
   function watchIntents() {
     G.seats.forEach(function (u) {
-      if (!u || u === APP.uid || watching[u]) return;
+      if (!u || u === APP.uid || isBot(u) || watching[u]) return;
       watching[u] = true;
       APP.unsubs.push(iRef(u, G.code).onSnapshot(function (s) { if (s.exists) onIntent(u, s.data()); }, noop));
     });
@@ -853,13 +854,77 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     updateOnline();
     var now = Date.now(), miss = [];
     G.seats.forEach(function (u, s) {
-      if (!u || u === APP.uid) return;
+      if (!u || u === APP.uid || isBot(u)) return;
       if (APP.online[u]) delete missingSince[s];
       else { if (!missingSince[s]) missingSince[s] = now; if (now - missingSince[s] > 12000) miss.push(s); }
     });
     if (JSON.stringify(miss) !== JSON.stringify(G.paused)) { G.paused = miss; render(); enqueue(persist); }
   }
   setInterval(pauseTick, 3000);
+
+  /* ---------- practice bots (host page only; a bot is a seat holder 'bot-N' with no database rows) ---------- */
+  function botPlay(S, seat) {
+    var o = E.playOptions(S, seat); if (!o) return null;
+    var tr = S.trick, T = S.trump;
+    function lo(a) { return a.slice().sort(function (x, y) { return E.rankOf(x) - E.rankOf(y); })[0]; }
+    function hi(a) { return a.slice().sort(function (x, y) { return E.rankOf(y) - E.rankOf(x); })[0]; }
+    if (!tr.plays.length) return { t: 'play', card: hi(o.cards) };
+    var led = tr.led, ts = T.suit, best = null;
+    if (ts !== null && led !== ts) tr.plays.forEach(function (p) { if (p.counted && E.suitOf(p.card) === ts && (!best || E.rankOf(p.card) > E.rankOf(best.card))) best = p; });
+    if (!best) tr.plays.forEach(function (p) { if (E.suitOf(p.card) === led && (!best || E.rankOf(p.card) > E.rankOf(best.card))) best = p; });
+    var partnerWins = best.seat % 2 === seat % 2;
+    var mine = o.cards.filter(function (c) { return E.suitOf(c) === led; });
+    if (mine.length) {
+      if (partnerWins) return { t: 'play', card: lo(mine) };
+      var top = hi(mine);
+      return { t: 'play', card: (E.suitOf(best.card) === led && E.rankOf(top) > E.rankOf(best.card)) ? top : lo(mine) };
+    }
+    if (o.reveal && (!partnerWins || S.trickNo >= 9)) return { t: 'play', card: partnerWins ? lo(o.reveal.cards) : hi(o.reveal.cards), reveal: true };
+    return { t: 'play', card: lo(o.cards) };
+  }
+  function botMove(S, seat) {
+    var h = S.hands[seat];
+    switch (S.phase) {
+      case 'THROW1': return { t: h.some(E.isHonor) ? 'continue1' : 'throw1' };
+      case 'BID': return { t: 'bid', level: (h.filter(E.isHonor).length >= 3 && !S.call) ? 7 : 0 };
+      case 'SETTRUMP': {
+        var cnt = [0, 0, 0, 0], best = 0, pick = null, i;
+        h.forEach(function (c) { cnt[E.suitOf(c)]++; });
+        for (i = 1; i < 4; i++) if (cnt[i] > cnt[best]) best = i;
+        h.forEach(function (c) { if (E.suitOf(c) === best && (pick === null || E.rankOf(c) < E.rankOf(pick))) pick = c; });
+        return { t: 'settrump', card: pick };
+      }
+      case 'BLINDPICK': return { t: 'blindpick', index: 0 };
+      case 'WINDOW': return { t: 'window', choice: E.throwReason(S, seat) ? 'throw' : 'continue' };
+      case 'BONUS': return { t: 'bonus', level: 0 };
+      case 'PLAY': return botPlay(S, seat);
+    }
+    return null;
+  }
+  var botQ = false, botErr = 0;
+  function botTick() {
+    if (botQ || botErr > 2 || !G || G.status !== 'playing' || G.paused.length) return;
+    var S = G.S, seats = [];
+    if (S.phase === 'WINDOW') E.waiting(S).forEach(function (s) { if (isBot(G.seats[s])) seats.push(s); });
+    else if (S.turn != null && isBot(G.seats[S.turn])) seats.push(S.turn);
+    if (!seats.length) return;
+    botQ = true;
+    enqueue(async function () {
+      try {
+        for (var k = 0; k < seats.length; k++) {
+          if (!G || G.status !== 'playing' || G.paused.length) return;
+          if (k > 0 && G.S.phase !== 'WINDOW') break;
+          var seat = seats[k], a = botMove(G.S, seat);
+          if (!a) continue;
+          var r = E.act(G.S, seat, a);
+          if (!r.ok) { botErr++; toast('Bot could not move: ' + r.err); continue; }
+          botErr = 0; G.S = r.S;
+        }
+        render(); await persist();
+      } finally { botQ = false; }
+    });
+  }
+  setInterval(botTick, 1000);
 
   /* ---------- table entry ---------- */
   var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -1090,6 +1155,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       for (var i = 0; i < 4; i++) (function (i) {
         var sel = el('select', { id: 'seat-' + i, 'aria-label': 'Seat ' + (i + 1) }, el('option', { value: '', text: 'Empty' }));
         people.forEach(function (u) { var o = el('option', { value: u, text: nameOf(u) }); if (T.seats[i] === u) o.selected = true; sel.appendChild(o); });
+        var bu = 'bot-' + (i + 1), bo = el('option', { value: bu, text: 'Bot (practice)' }); if (T.seats[i] === bu) bo.selected = true; sel.appendChild(bo);
         sel.onchange = function () { setSeat(i, sel.value); };
         form.appendChild(el('label', null, el('span', { text: 'Seat ' + (i + 1) + ' · ' + teamName[i] }), sel));
       })(i);
@@ -1150,7 +1216,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       if (pub.dealer === seat) badges.push('Dealer');
       if (pub.call && !pub.call.cancelled && pub.call.seat === seat) badges.push('Call ' + pub.call.level);
       if (pub.mode === 'bonus' && pub.bonus && pub.bonus.seat === seat) badges.push('Bonus ' + pub.bonus.level);
-      var on = APP.online[T.seats[seat]];
+      var on = APP.online[T.seats[seat]] || isBot(T.seats[seat]);
       b.appendChild(el('div', { class: 'seat ' + pos + (pub.turn === seat ? ' turn' : '') },
         el('div', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, seat)),
         el('div', { text: (pub.handCounts[seat] + (pub.phase === 'BLINDPICK' && seat === pub.dealer ? (pub.poolCounts[seat] || 0) : 0)) + ' cards' }),
