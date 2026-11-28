@@ -71,6 +71,18 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 .seat { font-size: 0.78rem; text-align: center; padding: 6px 4px; border-radius: 10px; border: 1px solid transparent; min-width: 0; }
 .seat.top { grid-area: top; } .seat.left { grid-area: left; align-self: center; } .seat.right { grid-area: right; align-self: center; }
 .seat.turn { border-color: var(--gold); background: rgba(226, 176, 64, 0.14); }
+.seat.caller { border-color: #e5484d; background: rgba(229, 72, 77, 0.2); }
+.seat.caller.turn { box-shadow: 0 0 0 2px var(--gold); }
+.mechip { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; margin-bottom: 6px; border-radius: 10px; border: 1px solid var(--line); font-size: 0.85rem; }
+.mechip .nm { font-weight: 700; }
+.mechip.turn { border-color: var(--gold); background: rgba(226, 176, 64, 0.14); }
+.mechip.caller { border-color: #e5484d; background: rgba(229, 72, 77, 0.14); }
+.mechip.caller.turn { box-shadow: 0 0 0 2px var(--gold); }
+.game { display: flex; flex-direction: column; }
+.gl, .gr { display: contents; }
+.lastp { display: none; }
+.lastp.open { display: block; }
+.rotatehint { font-size: 0.8rem; color: var(--muted); margin: 0 0 6px; cursor: pointer; }
 .seat .nm { font-weight: 700; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat .bd { min-height: 1.1em; opacity: 0.85; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #8a948e; }
@@ -97,7 +109,8 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 .card.win { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .center.revealing .slot, .center.revealing .info { opacity: 0.3; }
 .flash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; z-index: 3; }
-.flash .card { width: 62px; height: 88px; font-size: 1.3rem; box-shadow: 0 0 0 3px var(--gold), 0 4px 14px rgba(0,0,0,0.45); }
+.flash .card { width: 84px; height: 120px; font-size: 1.9rem; box-shadow: 0 0 0 3px var(--gold), 0 4px 14px rgba(0,0,0,0.45); }
+.flash .card .s { font-size: 2rem; }
 .flash .cap { font-size: 0.8rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
 .card.back { background: repeating-linear-gradient(45deg, #2b4a8a 0 5px, #36589e 5px 10px); border-color: #1d3566; color: transparent; }
 .hand { display: flex; flex-wrap: nowrap; padding: 14px 4px 6px; min-height: 84px; }
@@ -116,6 +129,41 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 .allhands div { margin-bottom: 8px; font-size: 0.85rem; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 14px; border-radius: 8px; max-width: 88%; z-index: 20; font-size: 0.9rem; }
 @media (prefers-reduced-motion: reduce) { .hand .card { transition: none; } }
+/* Phone held sideways: table + hand on the left, status, buttons and the last trick on the right. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body { padding-block: 6px 6px; }
+  #app { max-width: none; }
+  .game { display: grid; grid-template-columns: minmax(0, 2fr) minmax(210px, 1fr); gap: 10px; align-items: start; }
+  .gl { display: block; }
+  .gr { display: block; max-height: calc(100vh - 12px); overflow-y: auto; }
+  .game > * { order: 0 !important; }
+  .rotatehint, .portonly { display: none; }
+  .lastp { display: block; }
+  .hud { margin-bottom: 4px; }
+  .board { grid-template-columns: 64px 1fr 64px; grid-template-rows: auto auto; gap: 4px; padding: 6px; border-radius: 14px; }
+  .seat { font-size: 0.7rem; padding: 3px 2px; }
+  .seat .nm { font-size: 0.76rem; }
+  .center { grid-template-rows: auto repeat(3, 48px); }
+  .center .info { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; font-size: 0.72rem; line-height: 1.25; }
+  .slot { min-height: 48px; }
+  .slot .card { width: 34px; height: 48px; font-size: 0.82rem; }
+  .flash .card { width: 64px; height: 92px; font-size: 1.4rem; }
+  .flash .card .s { font-size: 1.5rem; }
+  .flash .cap { font-size: 0.7rem; }
+  .hand { padding: 12px 2px 4px; min-height: 0; }
+  .hand .card { width: 48px; height: 64px; flex: 0 1 48px; min-width: 30px; margin-left: -7px; font-size: 1rem; overflow: hidden; }
+  .hand .card:first-child { margin-left: 0; }
+  .hiddentrump { margin-bottom: 2px; }
+  .status { margin: 6px 0; min-height: 0; font-size: 0.85rem; }
+  .actions { margin-bottom: 6px; gap: 6px; }
+  .actions button, .footer button { min-height: 36px; padding: 6px 10px; font-size: 0.85rem; }
+  .mechip { margin-bottom: 4px; padding: 4px 8px; }
+  .lastp.panel { padding: 8px; margin-top: 6px; }
+  .lastp .card.mini { width: 30px; height: 42px; font-size: 0.78rem; }
+  .lastrow { gap: 6px; }
+  .lastrow .who { font-size: 0.65rem; }
+  .footer { margin-top: 6px; }
+}
 </style>
 
 <div id="app"></div>
@@ -807,7 +855,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     return o;
   }
   var persisting = 0, holdTimer = null;
-  /* A table hold (trump shown 2 s, finished trick shown 1.5 s) ends on a host timer, armed only after the state was written so the display time is not eaten by network latency. */
+  /* A table hold (trump shown 4 s, finished trick shown 1.5 s) ends on a host timer, armed only after the state was written so the display time is not eaten by network latency. */
   function armHold() {
     if (!G || G.status !== 'playing' || !G.S.hold || holdTimer) return;
     holdTimer = setTimeout(function () {
@@ -819,7 +867,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
         G.S = r.S; render();
         await persist();
       });
-    }, G.S.hold === 'reveal' ? 2000 : 1500);
+    }, G.S.hold === 'reveal' ? 4000 : 1500);
   }
   setInterval(function () { if (!persisting) armHold(); }, 1000);
   document.addEventListener('visibilitychange', function () { if (!persisting) armHold(); });
@@ -1236,21 +1284,46 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   }
   function posOf(me, seat) { return ['bottom', 'right', 'top', 'left'][(seat - me + 4) % 4]; }
 
+  /* Portrait: one column, ordered by the numbers below. Sideways (see the landscape rules in the CSS): .gl (table, hand) left, .gr (everything else) right. */
+  function ord(n, k) { n.style.order = k; return n; }
   function gameScreen(T) {
     var pub = T.pub;
     if (!pub) return el('p', { class: 'muted', text: 'Waiting for the game to start' });
-    var V = viewData(T), wrap = el('div', null);
-    wrap.appendChild(hud(T, V));
-    if (T.paused && T.paused.length) wrap.appendChild(el('div', { class: 'banner warn', text: 'Paused. Waiting for ' + T.paused.map(function (s) { return seatName(T, s); }).join(', ') + ' to reconnect.' }));
-    if (!V.seated && !APP.isHost) wrap.appendChild(el('div', { class: 'banner', text: 'You are watching. The host has not seated you.' }));
-    wrap.appendChild(board(T, V));
-    wrap.appendChild(statusArea(T, V));
-    wrap.appendChild(handArea(T, V));
-    wrap.appendChild(footer(T, V));
-    if (APP.isHost && UI.hostView) wrap.appendChild(hostPanel(T));
-    if (UI.logOpen) wrap.appendChild(logPanel(T));
-    if (UI.lastOpen) wrap.appendChild(lastPanel(T, V));
+    var V = viewData(T), wrap = el('div', { class: 'game' }), gl = el('div', { class: 'gl' }), gr = el('div', { class: 'gr' });
+    gr.appendChild(ord(hud(T, V), 10));
+    if (T.paused && T.paused.length) gr.appendChild(ord(el('div', { class: 'banner warn', text: 'Paused. Waiting for ' + T.paused.map(function (s) { return seatName(T, s); }).join(', ') + ' to reconnect.' }), 20));
+    if (!V.seated && !APP.isHost) gr.appendChild(ord(el('div', { class: 'banner', text: 'You are watching. The host has not seated you.' }), 20));
+    gl.appendChild(ord(board(T, V), 30));
+    gr.appendChild(ord(statusArea(T, V), 40));
+    if (pub.phase === 'PLAY' && !UI.hintOff) gr.appendChild(ord(el('div', { class: 'rotatehint', text: 'Tip: turn your phone sideways for a wider hand. Tap to hide.', onclick: function () { UI.hintOff = true; render(); } }), 45));
+    gr.appendChild(ord(meChip(T, V), 50));
+    gl.appendChild(ord(handArea(T, V), 60));
+    gr.appendChild(ord(lastPanel(T, V), 85));
+    gr.appendChild(ord(footer(T, V), 70));
+    if (APP.isHost && UI.hostView) gr.appendChild(ord(hostPanel(T), 75));
+    if (UI.logOpen) gr.appendChild(ord(logPanel(T), 80));
+    wrap.appendChild(gl); wrap.appendChild(gr);
     return wrap;
+  }
+
+  function badgesOf(pub, seat) {
+    var badges = [];
+    if (pub.dealer === seat) badges.push('Dealer');
+    if (pub.call && !pub.call.cancelled && pub.call.seat === seat) badges.push('Call ' + pub.call.level);
+    if (pub.mode === 'bonus' && pub.bonus && pub.bonus.seat === seat) badges.push('Bonus ' + pub.bonus.level);
+    return badges;
+  }
+  /* gold = whose move it is (and the winner of a finished trick); red = holds the call (cleared if a bonus bid cancels it) */
+  function stateCls(pub, seat) {
+    var turn = pub.turn === seat || (pub.hold === 'trick' && pub.holdWinner === seat);
+    var caller = !!(pub.call && !pub.call.cancelled && pub.call.seat === seat);
+    return (turn ? ' turn' : '') + (caller ? ' caller' : '');
+  }
+  function meChip(T, V) {
+    var pub = T.pub, on = true;
+    return el('div', { class: 'mechip' + stateCls(pub, V.me) },
+      el('span', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, V.me)),
+      el('span', { class: 'bd', text: badgesOf(pub, V.me).join(' · ') }));
   }
 
   function hud(T, V) {
@@ -1264,12 +1337,9 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     var pub = T.pub, b = el('div', { class: 'board' });
     [1, 2, 3].forEach(function (d) {
       var seat = (V.me + d) % 4, pos = ['right', 'top', 'left'][d - 1];
-      var badges = [];
-      if (pub.dealer === seat) badges.push('Dealer');
-      if (pub.call && !pub.call.cancelled && pub.call.seat === seat) badges.push('Call ' + pub.call.level);
-      if (pub.mode === 'bonus' && pub.bonus && pub.bonus.seat === seat) badges.push('Bonus ' + pub.bonus.level);
+      var badges = badgesOf(pub, seat);
       var on = APP.online[T.seats[seat]] || isBot(T.seats[seat]);
-      b.appendChild(el('div', { class: 'seat ' + pos + (pub.turn === seat || (pub.hold === 'trick' && pub.holdWinner === seat) ? ' turn' : '') },
+      b.appendChild(el('div', { class: 'seat ' + pos + stateCls(pub, seat) },
         el('div', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, seat)),
         el('div', { text: (pub.handCounts[seat] + (pub.phase === 'BLINDPICK' && seat === pub.dealer ? (pub.poolCounts[seat] || 0) : 0)) + ' cards' }),
         el('div', { class: 'bd', text: badges.join(' · ') })));
@@ -1454,10 +1524,26 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     return wrap;
   }
 
+  function toggleFullscreen(isFs) {
+    if (isFs) {
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      document.exitFullscreen().catch(noop);
+      return;
+    }
+    document.documentElement.requestFullscreen().then(function () {
+      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+    }).catch(function () { toast('This browser would not lock landscape. Turn the phone sideways yourself.'); });
+  }
+  document.addEventListener('fullscreenchange', function () { render(); });
+
   function footer(T, V) {
     var f = el('div', { class: 'footer' });
     f.appendChild(el('button', { class: 'quiet', text: UI.logOpen ? 'Hide log' : 'Log', onclick: function () { UI.logOpen = !UI.logOpen; render(); } }));
-    f.appendChild(el('button', { class: 'quiet', text: UI.lastOpen ? 'Hide last trick' : 'Last trick', onclick: function () { UI.lastOpen = !UI.lastOpen; render(); } }));
+    f.appendChild(el('button', { class: 'quiet portonly', text: UI.lastOpen ? 'Hide last trick' : 'Last trick', onclick: function () { UI.lastOpen = !UI.lastOpen; render(); } }));
+    if (document.fullscreenEnabled) {
+      var fs = !!document.fullscreenElement;
+      f.appendChild(el('button', { class: 'quiet', text: fs ? 'Exit fullscreen' : 'Fullscreen + landscape', onclick: function () { toggleFullscreen(fs); } }));
+    }
     if (APP.isHost) {
       f.appendChild(el('button', { class: 'quiet', text: UI.hostView ? 'Hide host view' : 'Host view', data: { act: 'hostview' }, onclick: function () { UI.hostView = !UI.hostView; if (!UI.hostView) UI.viewSeat = null; render(); } }));
       f.appendChild(el('button', { class: 'danger', text: 'End table', onclick: function () { if (UI.confirmEnd) { UI.confirmEnd = false; endTable(); } else { UI.confirmEnd = true; toast('Tap End table again to close it for everyone'); setTimeout(function () { UI.confirmEnd = false; }, 5000); } } }));
@@ -1485,7 +1571,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     return d;
   }
   function lastPanel(T, V) {
-    var pub = T.pub, d = el('div', { class: 'panel gap' }, el('h2', { text: 'Last trick' }));
+    var pub = T.pub, d = el('div', { class: 'panel gap lastp' + (UI.lastOpen ? ' open' : '') }, el('h2', { text: 'Last trick' }));
     if (!pub.last) { d.appendChild(el('p', { class: 'muted', text: 'No trick played yet this round.' })); return d; }
     var row = el('div', { class: 'lastrow' });
     pub.last.plays.forEach(function (p) {
