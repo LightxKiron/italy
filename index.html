@@ -94,6 +94,11 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 .card.red { color: var(--red); }
 .card .s { font-size: 1.05rem; }
 .card.mini { width: 36px; height: 52px; font-size: 0.86rem; }
+.card.win { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.center.revealing .slot, .center.revealing .info { opacity: 0.3; }
+.flash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; z-index: 3; }
+.flash .card { width: 62px; height: 88px; font-size: 1.3rem; box-shadow: 0 0 0 3px var(--gold), 0 4px 14px rgba(0,0,0,0.45); }
+.flash .cap { font-size: 0.8rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
 .card.back { background: repeating-linear-gradient(45deg, #2b4a8a 0 5px, #36589e 5px 10px); border-color: #1d3566; color: transparent; }
 .hand { display: flex; flex-wrap: nowrap; padding: 14px 4px 6px; min-height: 84px; }
 .hand .card { margin-left: -15px; cursor: pointer; transition: transform 0.12s ease; }
@@ -339,7 +344,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       bonus: null, bonusBids: [], bonusK: 0,
       trump: null, mode: null, window: [null, null, null, null],
       trick: null, trickNo: 0, tricksWon: [0, 0], pile: [], turn: null,
-      last: null, lastRound: null, log: []
+      last: null, lastRound: null, log: [], hold: null
     };
   }
 
@@ -374,7 +379,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     S.bonus = null; S.bonusBids = []; S.bonusK = 0;
     S.trump = null; S.mode = null; S.window = [null, null, null, null];
     S.trick = null; S.trickNo = 0; S.tricksWon = [0, 0]; S.pile = [];
-    S.last = null; S.lastRound = null;
+    S.last = null; S.lastRound = null; S.hold = null;
     S.round++; S.phase = 'THROW1'; S.turn = nx(S.dealer);
     ev.push({ k: 'deal', round: S.round, dealer: S.dealer });
     return finish(S, ev);
@@ -390,6 +395,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     if (!a || typeof a.t !== 'string') return fail('bad action');
     if (!Number.isInteger(seat) || seat < 0 || seat > 3) return fail('bad seat');
     var S = clone(S0), ev = [], r;
+    if (S.hold) return fail('wait for the table');
     switch (S.phase) {
       case 'THROW1': r = hThrow1(S, seat, a, ev); break;
       case 'BID': r = hBid(S, seat, a, ev); break;
@@ -546,9 +552,13 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 
   /* what the player on turn may play */
   function playOptions(S, seat) {
-    if (S.phase !== 'PLAY' || S.turn !== seat) return null;
+    if (S.phase !== 'PLAY' || S.turn !== seat || S.hold) return null;
     var hand = S.hands[seat], T = S.trump, tr = S.trick;
     if (!tr.plays.length) return { cards: hand.slice(), reveal: null };
+    if (tr.revealer === seat) {
+      var tc = hand.filter(function (c) { return suitOf(c) === T.suit; });
+      return { cards: tc.length ? tc : hand.slice(), reveal: null };
+    }
     var led = tr.led;
     var hasLed = hand.some(function (c) { return suitOf(c) === led; });
     var cards = hasLed ? hand.filter(function (c) { return suitOf(c) === led; }) : hand.slice();
@@ -577,20 +587,23 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   }
 
   function hPlay(S, seat, a, ev) {
-    if (a.t !== 'play') return fail('bad action');
     if (seat !== S.turn) return fail('not your turn');
-    var opt = playOptions(S, seat), T = S.trump, card = a.card;
-    if (!Number.isInteger(card)) return fail('bad card');
-    if (a.reveal) {
-      if (!opt.reveal) return fail('you cannot ask for the trump now');
-      if (opt.reveal.cards.indexOf(card) < 0) return fail('after revealing you must play a trump card');
+    var T = S.trump, tr = S.trick;
+    if (a.t === 'reveal') {
+      var ro = playOptions(S, seat);
+      if (!ro || !ro.reveal) return fail('you cannot ask for the trump now');
       T.revealed = true;
       S.hands[T.setter].push(T.card);
+      tr.revealer = seat;
+      S.hold = 'reveal';
       ev.push({ k: 'reveal', seat: seat, card: T.card, suit: T.suit });
-    } else if (opt.cards.indexOf(card) < 0) {
-      return fail('illegal card');
+      return null;
     }
-    var tr = S.trick;
+    if (a.t !== 'play') return fail('bad action');
+    if (a.reveal) return fail('reload the page: asking for the trump is now a separate step');
+    var opt = playOptions(S, seat), card = a.card;
+    if (!Number.isInteger(card)) return fail('bad card');
+    if (opt.cards.indexOf(card) < 0) return fail(tr.revealer === seat ? 'after revealing you must play a trump card' : 'illegal card');
     if (!tr.plays.length) {
       tr.led = suitOf(card);
       if (S.mode === 'bonus' && T.suit === null) { T.suit = tr.led; ev.push({ k: 'trumpsuit', suit: T.suit }); }
@@ -599,7 +612,13 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     tr.plays.push({ seat: seat, card: card, counted: S.mode === 'bonus' ? true : !!T.revealed });
     ev.push({ k: 'play', seat: seat, card: card });
     if (tr.plays.length < 4) { S.turn = nx(seat); return null; }
+    /* trick complete: leave all four cards on the table until the host calls release() */
+    S.hold = 'trick'; S.turn = null;
+    return null;
+  }
 
+  function resolveTrick(S, ev) {
+    var tr = S.trick;
     var w = trickWinner(S);
     S.tricksWon[teamOf(w)]++;
     S.pile = S.pile.concat(tr.plays.map(function (p) { return p.card; }));
@@ -607,10 +626,18 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     ev.push({ k: 'trick', winner: w, n: S.trickNo + 1 });
     S.trickNo++;
     S.trick = { plays: [], led: null };
-    if (S.trickNo === 13) return scoreRound(S, ev);
-    if (S.trickNo === 12 && S.mode === 'normal' && !S.trump.revealed) return dismiss(S, 'trumpunrevealed', S.trump.setter, ev);
+    if (S.trickNo === 13) { scoreRound(S, ev); return; }
+    if (S.trickNo === 12 && S.mode === 'normal' && !S.trump.revealed) { dismiss(S, 'trumpunrevealed', S.trump.setter, ev); return; }
     S.turn = w;
-    return null;
+  }
+
+  /* Host-only: ends a table hold ('reveal' or 'trick'). Not an action, so players cannot send it. */
+  function release(S0) {
+    var S = clone(S0), ev = [];
+    if (!S.hold) return fail('nothing to release');
+    var h = S.hold; S.hold = null;
+    if (h === 'trick') resolveTrick(S, ev);
+    return finish(S, ev);
   }
 
   /* ---------- scoring ---------- */
@@ -656,7 +683,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   /* ---------- views ---------- */
   function waiting(S) {
     switch (S.phase) {
-      case 'THROW1': case 'BID': case 'SETTRUMP': case 'BLINDPICK': case 'BONUS': case 'PLAY': return [S.turn];
+      case 'THROW1': case 'BID': case 'SETTRUMP': case 'BLINDPICK': case 'BONUS': case 'PLAY': return S.hold ? [] : [S.turn];
       case 'WINDOW': return [0, 1, 2, 3].filter(function (s) { return S.window[s] === null; });
       default: return [];
     }
@@ -674,6 +701,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       handCounts: S.hands.map(function (h) { return h.length; }),
       poolCounts: S.pending.map(function (p) { return p.length; }),
       trick: S.trick, trickNo: S.trickNo, tricksWon: S.tricksWon.slice(),
+      hold: S.hold || null, holdWinner: S.hold === 'trick' ? trickWinner(S) : null,
       last: S.last, lastRound: S.lastRound, log: S.log.slice(-30)
     };
   }
@@ -691,7 +719,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   var api = {
     suitOf: suitOf, rankOf: rankOf, isHonor: isHonor, cardName: cardName, teamOf: teamOf, SYM: SYM,
     newGame: newGame, shuffledDeck: shuffledDeck, startRound: startRound, act: act,
-    playOptions: playOptions, throwReason: throwReason, waiting: waiting,
+    playOptions: playOptions, release: release, throwReason: throwReason, waiting: waiting,
     publicView: publicView, handView: handView, computeDelta: computeDelta, decide: decide
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -775,10 +803,32 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     var o = {};
     if (S.phase === 'THROW1' && S.turn === seat) o.throw1 = !S.hands[seat].some(E.isHonor);
     if (S.phase === 'WINDOW' && S.window[seat] === null) o.throwWhy = E.throwReason(S, seat);
-    if (S.phase === 'PLAY' && S.turn === seat) { var p = E.playOptions(S, seat); o.cards = p.cards; o.reveal = p.reveal ? p.reveal.cards : null; }
+    if (S.phase === 'PLAY' && S.turn === seat && !S.hold) { var p = E.playOptions(S, seat); o.cards = p.cards; o.reveal = !!p.reveal; }
     return o;
   }
+  var persisting = 0, holdTimer = null;
+  /* A table hold (trump shown 2 s, finished trick shown 1.5 s) ends on a host timer, armed only after the state was written so the display time is not eaten by network latency. */
+  function armHold() {
+    if (!G || G.status !== 'playing' || !G.S.hold || holdTimer) return;
+    holdTimer = setTimeout(function () {
+      holdTimer = null;
+      enqueue(async function () {
+        if (!G || G.status !== 'playing' || !G.S.hold) return;
+        var r = E.release(G.S);
+        if (!r.ok) { toast(r.err); return; }
+        G.S = r.S; render();
+        await persist();
+      });
+    }, G.S.hold === 'reveal' ? 2000 : 1500);
+  }
+  setInterval(function () { if (!persisting) armHold(); }, 1000);
+  document.addEventListener('visibilitychange', function () { if (!persisting) armHold(); });
   async function persist() {
+    persisting++;
+    try { await persistNow(); } finally { persisting--; }
+    armHold();
+  }
+  async function persistNow() {
     G.v++;
     var S = G.S, jobs = [];
     jobs.push(sRef(G.code).set(J({ S: S, seats: G.seats, lastSeq: G.lastSeq, v: G.v, status: G.status, hostUid: APP.uid })));
@@ -873,13 +923,14 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     if (ts !== null && led !== ts) tr.plays.forEach(function (p) { if (p.counted && E.suitOf(p.card) === ts && (!best || E.rankOf(p.card) > E.rankOf(best.card))) best = p; });
     if (!best) tr.plays.forEach(function (p) { if (E.suitOf(p.card) === led && (!best || E.rankOf(p.card) > E.rankOf(best.card))) best = p; });
     var partnerWins = best.seat % 2 === seat % 2;
+    if (tr.revealer === seat) return { t: 'play', card: partnerWins ? lo(o.cards) : hi(o.cards) };
     var mine = o.cards.filter(function (c) { return E.suitOf(c) === led; });
     if (mine.length) {
       if (partnerWins) return { t: 'play', card: lo(mine) };
       var top = hi(mine);
       return { t: 'play', card: (E.suitOf(best.card) === led && E.rankOf(top) > E.rankOf(best.card)) ? top : lo(mine) };
     }
-    if (o.reveal && (!partnerWins || S.trickNo >= 9)) return { t: 'play', card: partnerWins ? lo(o.reveal.cards) : hi(o.reveal.cards), reveal: true };
+    if (o.reveal && (!partnerWins || S.trickNo >= 9)) return { t: 'reveal' };
     return { t: 'play', card: lo(o.cards) };
   }
   function botMove(S, seat) {
@@ -906,7 +957,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     if (botQ || botErr > 2 || !G || G.status !== 'playing' || G.paused.length) return;
     var S = G.S, seats = [];
     if (S.phase === 'WINDOW') E.waiting(S).forEach(function (s) { if (isBot(G.seats[s])) seats.push(s); });
-    else if (S.turn != null && isBot(G.seats[S.turn])) seats.push(S.turn);
+    else if (S.turn != null && !S.hold && isBot(G.seats[S.turn])) seats.push(S.turn);
     if (!seats.length) return;
     botQ = true;
     enqueue(async function () {
@@ -995,6 +1046,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     G = { code: code, S: d.S, seats: d.seats, lastSeq: d.lastSeq || {}, errors: {}, paused: [], v: d.v || 0, status: d.status || 'lobby' };
     APP.code = code;
     await enterTable();
+    armHold();
     return true;
   }
   async function joinTable(code) {
@@ -1217,7 +1269,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       if (pub.call && !pub.call.cancelled && pub.call.seat === seat) badges.push('Call ' + pub.call.level);
       if (pub.mode === 'bonus' && pub.bonus && pub.bonus.seat === seat) badges.push('Bonus ' + pub.bonus.level);
       var on = APP.online[T.seats[seat]] || isBot(T.seats[seat]);
-      b.appendChild(el('div', { class: 'seat ' + pos + (pub.turn === seat ? ' turn' : '') },
+      b.appendChild(el('div', { class: 'seat ' + pos + (pub.turn === seat || (pub.hold === 'trick' && pub.holdWinner === seat) ? ' turn' : '') },
         el('div', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, seat)),
         el('div', { text: (pub.handCounts[seat] + (pub.phase === 'BLINDPICK' && seat === pub.dealer ? (pub.poolCounts[seat] || 0) : 0)) + ' cards' }),
         el('div', { class: 'bd', text: badges.join(' · ') })));
@@ -1225,7 +1277,18 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     var c = el('div', { class: 'center' }, el('div', { class: 'info' }, trumpInfo(T, V)));
     var slots = {};
     ['top', 'left', 'right', 'bottom'].forEach(function (p) { slots[p] = el('div', { class: 'slot ' + p }); c.appendChild(slots[p]); });
-    if (pub.trick) pub.trick.plays.forEach(function (p) { slots[posOf(V.me, p.seat)].appendChild(faceCard(p.card)); });
+    if (pub.trick) pub.trick.plays.forEach(function (p) {
+      var fc = faceCard(p.card);
+      if (pub.hold === 'trick' && pub.holdWinner === p.seat) fc.classList.add('win');
+      slots[posOf(V.me, p.seat)].appendChild(fc);
+    });
+    if (pub.hold === 'reveal' && pub.trump && pub.trump.card != null) {
+      c.classList.add('revealing');
+      c.appendChild(el('div', { class: 'flash', role: 'status' },
+        el('div', { class: 'cap', text: seatName(T, pub.trick.revealer) + ' asked for the trump' }),
+        faceCard(pub.trump.card),
+        el('div', { class: 'cap', text: 'Set by ' + seatName(T, pub.trump.setter) })));
+    }
     b.appendChild(c);
     return b;
   }
@@ -1328,13 +1391,18 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
         break;
       }
       case 'PLAY':
-        if (mine) {
-          var sel = UI.sel;
-          var canPlay = sel != null && o.cards && o.cards.indexOf(sel) >= 0;
-          var canRev = sel != null && o.reveal && o.reveal.indexOf(sel) >= 0;
-          text = pub.trick && pub.trick.plays.length ? 'Your turn. ' + (o.reveal ? 'You have no card of the led suit.' : 'Follow suit if you can.') : 'Your lead.';
+        if (pub.hold === 'reveal') {
+          text = who(pub.trick.revealer) + ' asked for the trump: ' + (pub.trump && pub.trump.card != null ? E.cardName(pub.trump.card) : '') + '.';
+        } else if (pub.hold === 'trick') {
+          text = who(pub.holdWinner) + ' wins the trick.';
+        } else if (mine) {
+          var sel = UI.sel, oc = o.cards || [];
+          var canPlay = sel != null && oc.indexOf(sel) >= 0;
+          if (pub.trick && pub.trick.revealer === me) {
+            text = oc.some(function (c) { return E.suitOf(c) === pub.trump.suit; }) ? 'Trump revealed. Play a trump card.' : 'Trump revealed. You have no trump, play any card.';
+          } else text = pub.trick && pub.trick.plays.length ? 'Your turn. ' + (o.reveal ? 'You have no card of the led suit.' : 'Follow suit if you can.') : 'Your lead.';
           btns = [btn('Play selected', 'play', function () { doAct({ t: 'play', card: UI.sel }); }, locked || !canPlay)];
-          if (o.reveal) btns.push(btn('Ask trump reveal and play', 'reveal', function () { doAct({ t: 'play', card: UI.sel, reveal: true }); }, locked || !canRev, true));
+          if (o.reveal) btns.push(btn('Ask trump reveal', 'reveal', act({ t: 'reveal' }), locked, true));
         } else text = 'Waiting for ' + who(pub.turn) + ' to play.';
         break;
       case 'ROUNDEND': case 'GAMEOVER': {
@@ -1356,10 +1424,9 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   }
 
   function onCardTap(c, pub, V) {
-    if (pub.turn !== V.me) return;
+    if (pub.turn !== V.me || pub.hold) return;
     if (pub.phase === 'PLAY') {
-      var legal = (V.opts.cards || []).concat(V.opts.reveal || []);
-      if (legal.indexOf(c) < 0) return;
+      if ((V.opts.cards || []).indexOf(c) < 0) return;
     } else if (pub.phase !== 'SETTRUMP') return;
     UI.sel = UI.sel === c ? null : c; render();
   }
@@ -1369,13 +1436,14 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     if (V.hand.hiddenTrump != null) wrap.appendChild(el('div', { class: 'hiddentrump' }, 'Your face-down trump', faceCard(V.hand.hiddenTrump, true)));
     var h = el('div', { class: 'hand', role: 'group', 'aria-label': 'Your hand' });
     var legal = null;
-    if (pub.phase === 'PLAY' && pub.turn === V.me) { legal = {}; (V.opts.cards || []).concat(V.opts.reveal || []).forEach(function (c) { legal[c] = 1; }); }
+    if (pub.phase === 'PLAY' && pub.turn === V.me) { legal = {}; (V.opts.cards || []).forEach(function (c) { legal[c] = 1; }); }
     if (pub.phase === 'BLINDPICK' && V.me === pub.dealer && V.hand.pool) {
       for (var i = 0; i < V.hand.pool; i++) (function (i) {
         h.appendChild(el('button', { class: 'card back pool' + (UI.poolSel === i ? ' sel' : ''), data: { pool: i }, 'aria-label': 'Unseen card ' + (i + 1), onclick: function () { UI.poolSel = UI.poolSel === i ? null : i; render(); } }));
       })(i);
     } else {
       V.hand.hand.forEach(function (c) {
+        if (pub.hold === 'reveal' && pub.trump && V.me === pub.trump.setter && c === pub.trump.card) return;
         var cls = 'card ' + SUITCLS[E.suitOf(c)] + (UI.sel === c ? ' sel' : '') + (legal && !legal[c] ? ' dim' : '');
         var r = E.rankOf(c);
         h.appendChild(el('button', { class: cls, data: { card: c }, 'aria-label': E.cardName(c), onclick: function () { onCardTap(c, pub, V); } },
