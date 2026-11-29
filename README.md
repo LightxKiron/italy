@@ -25,7 +25,7 @@ Play: https://lightxkiron.github.io/italy/ — the host creates a table and shar
 
 - The host's browser runs the rules engine and is the only writer of game state. Players write only their own move and join rows.
 - Hands are stored one row per player; the database only lets that player (and the host) read it.
-- Asking for the trump is its own step: tap *Ask trump reveal* (no card needed), then play a trump card if you hold one. The revealed card shows large in the middle for 4 s, and a finished trick stays on the table for 1.5 s with its winner highlighted. Whoever is to move is outlined in gold and whoever holds the call in red. The host's page times both holds, so keep it in the foreground.
+- Asking for the trump is its own step: tap *Ask trump reveal* (no card needed), then play a trump card if you hold one. The revealed card shows large in the middle for 4 s, and a finished trick stays on the table for 2 s with its winner highlighted. Whoever is to move is outlined in gold and whoever holds the call in red. The host's page times both holds, so keep it in the foreground.
 - Turn the phone sideways for a wider hand: the table and your hand sit on the left, the status, buttons and the last trick on the right. The footer has *Fullscreen + landscape* (Android Chrome); iPhones just rotate.
 - Players are anonymous accounts with a display name. Presence (online dots, pause on disconnect) uses Supabase Realtime.
 - Free Supabase projects pause after about a week without activity; resume it from the dashboard before game night.
@@ -37,3 +37,13 @@ On the host's Seats screen every seat has a *Bot (practice)* option, so you can 
 - Bots run only in the host's page, so keep it open. They write nothing to the database.
 - Bots are simple: they call 7 only with three or more honors, never bid a bonus, follow suit, and try to win a trick only when it is cheap.
 - Bots never count as offline, so they cannot pause the game. While a real player is disconnected, bots stand still like everyone else.
+
+## Card animations
+
+Every phone animates the table by comparing the previous state with the new one, so it works the same for the host, players and bots, and needs no database change.
+
+- **Deal:** card backs fly from the dealer's seat to each seat (the first five, then the other eight after the trump is set). Your own cards land in your hand and flip face up.
+- **Play:** a played card flies from your hand (or the player's seat) to their spot in the middle.
+- **Trick won:** the four cards pause with the winner highlighted, then shrink toward the winner's seat.
+
+The flying copies live outside the part of the page that is redrawn, and the real cards stay hidden until their copy lands. If anything fails the cards simply show. A finished trick is held for 2 s so the whole sequence fits.
