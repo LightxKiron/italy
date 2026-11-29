@@ -129,6 +129,10 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 .allhands div { margin-bottom: 8px; font-size: 0.85rem; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 14px; border-radius: 8px; max-width: 88%; z-index: 20; font-size: 0.9rem; }
 @media (prefers-reduced-motion: reduce) { .hand .card { transition: none; } }
+/* Card animations (deal, play, trick sweep): flying copies live in #fx, outside #app, so redraws never cut them. */
+.fxh { visibility: hidden; }
+#fx { position: fixed; inset: 0; pointer-events: none; z-index: 15; overflow: hidden; }
+#fx .fxc { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; will-change: transform, opacity; box-shadow: 0 3px 8px rgba(0,0,0,0.35); }
 /* Phone held sideways: table + hand on the left, status, buttons and the last trick on the right. */
 @media (orientation: landscape) and (max-height: 560px) {
   body { padding-block: 6px 6px; }
@@ -167,6 +171,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
 </style>
 
 <div id="app"></div>
+<div id="fx" aria-hidden="true"></div>
 <div id="toast" role="status" hidden></div>
 
 <script src="config.js"></script>
@@ -855,7 +860,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     return o;
   }
   var persisting = 0, holdTimer = null;
-  /* A table hold (trump shown 4 s, finished trick shown 1.5 s) ends on a host timer, armed only after the state was written so the display time is not eaten by network latency. */
+  /* A table hold (trump shown 4 s, finished trick shown 2 s) ends on a host timer, armed only after the state was written so the display time is not eaten by network latency. */
   function armHold() {
     if (!G || G.status !== 'playing' || !G.S.hold || holdTimer) return;
     holdTimer = setTimeout(function () {
@@ -867,7 +872,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
         G.S = r.S; render();
         await persist();
       });
-    }, G.S.hold === 'reveal' ? 4000 : 1500);
+    }, G.S.hold === 'reveal' ? 4000 : 2000);
   }
   setInterval(function () { if (!persisting) armHold(); }, 1000);
   document.addEventListener('visibilitychange', function () { if (!persisting) armHold(); });
@@ -1105,7 +1110,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     await enterTable();
   }
   function leaveTable() {
-    unsubAll();
+    unsubAll(); fxReset(false);
     if (APP.named) { APP.named.leave().catch(noop); }
     APP.code = null; APP.T = null; APP.H = null; G = null; APP.named = null;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
@@ -1160,6 +1165,158 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     return { me: me, hand: hand, opts: opts, synced: synced, seated: T.seats.indexOf(APP.uid) >= 0 };
   }
 
+  /* ---------- card animations ----------
+     Purely visual and client-side: every phone compares the previous table state with the new one and animates the difference
+     (deal, a card played, a finished trick going to its winner). Flying copies live in #fx, outside the part of the page that is
+     rebuilt on every change. Real cards stay hidden (.fxh, tracked in fxHidden) until their copy lands. Any failure fails open:
+     the cards just show. Nothing here writes state or blocks a move. */
+  var fxPrev = null, fxHand = {}, fxHidden = {}, fxSwept = {}, fxLive = [];
+  var FX_EASE = 'cubic-bezier(0.22, 0.75, 0.25, 1)';
+  function fxOK() { return !document.hidden && typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function' && !!$('fx'); }
+  function fxRect(n) { if (!n) return null; var r = n.getBoundingClientRect(); return (r.width || r.height) ? r : null; }
+  function fxClear() {
+    fxLive.forEach(function (r) { try { r.node.remove(); } catch (e) {} });
+    fxLive = []; fxHidden = {}; fxSwept = {};
+    var hs = document.querySelectorAll('.fxh'); for (var i = 0; i < hs.length; i++) hs[i].classList.remove('fxh');
+  }
+  function fxReset(lobby) { fxClear(); fxPrev = lobby ? { lobby: true, code: APP.code } : null; fxHand = {}; }
+  function fxUnhide(id) {
+    delete fxHidden[id];
+    var ns = document.querySelectorAll('[data-card="' + id + '"], [data-slotcard="' + id + '"]');
+    for (var i = 0; i < ns.length; i++) ns[i].classList.remove('fxh');
+  }
+  function fxHide(id) {
+    fxHidden[id] = 1;
+    var ns = document.querySelectorAll('[data-card="' + id + '"], [data-slotcard="' + id + '"]');
+    for (var i = 0; i < ns.length; i++) ns[i].classList.add('fxh');
+  }
+  function fxFlip(id) {
+    var n = document.querySelector('.hand .card[data-card="' + id + '"]');
+    if (n && n.animate) n.animate([{ transform: 'scaleX(0.05)' }, { transform: 'scaleX(1)' }], { duration: 220, easing: 'ease-out' });
+  }
+  /* one flying card: o = { node, w, h, x0, y0, s0, x1, y1, s1, o1, dur, delay, onDone }; x/y are viewport top-left corners */
+  function fxFly(o) {
+    var layer = $('fx'); if (!layer) { if (o.onDone) o.onDone(); return; }
+    var node = o.node, rec = { node: node }, done = false;
+    node.classList.add('fxc'); node.style.width = o.w + 'px'; node.style.height = o.h + 'px';
+    if (o.fs) node.style.fontSize = o.fs;
+    layer.appendChild(node); fxLive.push(rec);
+    function end() {
+      if (done) return; done = true;
+      try { node.remove(); } catch (e) {}
+      fxLive = fxLive.filter(function (r) { return r !== rec; });
+      if (o.onDone) { try { o.onDone(); } catch (e) {} }
+    }
+    try {
+      var a = node.animate([
+        { transform: 'translate(' + o.x0 + 'px,' + o.y0 + 'px) scale(' + (o.s0 == null ? 1 : o.s0) + ')', opacity: 1 },
+        { transform: 'translate(' + o.x1 + 'px,' + o.y1 + 'px) scale(' + (o.s1 == null ? 1 : o.s1) + ')', opacity: o.o1 == null ? 1 : o.o1 }
+      ], { duration: o.dur, delay: o.delay || 0, easing: FX_EASE, fill: 'both' });
+      a.onfinish = end; a.oncancel = end;
+    } catch (e) { end(); return; }
+    setTimeout(end, (o.delay || 0) + o.dur + 700);
+  }
+  function fxRecordHand() {
+    var m = {}, ns = document.querySelectorAll('.hand .card[data-card]');
+    for (var i = 0; i < ns.length; i++) { var r = fxRect(ns[i]); if (r) m[ns[i].getAttribute('data-card')] = { left: r.left, top: r.top, width: r.width, height: r.height }; }
+    fxHand = m;
+  }
+  function fxSnap(pub, V) {
+    return { code: APP.code, me: V.me, round: pub.round, phase: pub.phase, dealer: pub.dealer, hold: pub.hold || null, win: pub.holdWinner,
+             counts: pub.handCounts.slice(), hand: V.hand.hand.slice(), trickNo: pub.trickNo,
+             plays: (pub.trick ? pub.trick.plays : []).map(function (p) { return { seat: p.seat, card: p.card }; }) };
+  }
+  function fxObserve(T) {
+    var pub = T.pub;
+    if (!pub) { fxPrev = null; return; }
+    var s = fxSnap(pub, viewData(T)), p = fxPrev;
+    fxPrev = s;
+    try {
+      if (s.hold !== 'trick' && Object.keys(fxSwept).length) { Object.keys(fxSwept).forEach(function (id) { delete fxHidden[id]; }); fxSwept = {}; }
+      if (!p || p.code !== s.code || !fxOK()) return;
+      if (p.lobby) { if (s.phase === 'THROW1') fxDeal(s, null); return; }
+      if (p.me !== s.me) return;
+      if (s.phase === 'THROW1' && s.round !== p.round) { fxDeal(s, null); return; }
+      if (s.round !== p.round) return;
+      if (s.phase === 'WINDOW' && (p.phase === 'SETTRUMP' || p.phase === 'BLINDPICK')) { fxDeal(s, p); return; }
+      if (s.trickNo === p.trickNo) {
+        var played = false;
+        if (s.plays.length === p.plays.length + 1) { fxPlay(s); played = true; }
+        if (s.hold === 'trick' && p.hold !== 'trick' && s.plays.length === 4) fxSweep(s, played);
+      }
+    } finally { fxRecordHand(); }
+  }
+  function fxSeatEl(seat) { return document.querySelector('[data-seat="' + seat + '"]'); }
+
+  /* deal: p == null is the first five cards of a round; otherwise the other eight after the trump is set */
+  function fxDeal(s, p) {
+    var org = fxRect(fxSeatEl(s.dealer)); if (!org) return;
+    var order = [0, 1, 2, 3].map(function (k) { return (s.dealer + 1 + k) % 4; });
+    var mine = p ? s.hand.filter(function (id) { return p.hand.indexOf(id) < 0; }) : s.hand.slice();
+    var per = {};
+    order.forEach(function (seat) { per[seat] = p ? Math.max(0, s.counts[seat] - p.counts[seat]) : 5; });
+    if (mine.length) per[s.me] = mine.length;
+    var seq = [], rounds = p ? 2 : 1, r, i, k;
+    for (r = 0; r < rounds; r++) order.forEach(function (seat) {
+      var n = rounds === 1 ? per[seat] : (r === 0 ? Math.ceil(per[seat] / 2) : Math.floor(per[seat] / 2));
+      for (i = 0; i < n; i++) seq.push(seat);
+    });
+    var stag = p ? 36 : 55, dur = 380, mi = 0, ti = {};
+    var handEl = document.querySelector('.hand'), hr = fxRect(handEl);
+    seq.forEach(function (seat, idx) {
+      var id = null, w, h, x1, y1, onDone = null, back = el('span', { class: 'card back' });
+      if (seat === s.me) {
+        id = mine[mi++];
+        var dr = id != null ? fxRect(document.querySelector('.hand .card[data-card="' + id + '"]')) : null;
+        if (dr) { w = dr.width; h = dr.height; x1 = dr.left; y1 = dr.top; fxHide(id); onDone = (function (cid) { return function () { fxUnhide(cid); fxFlip(cid); }; })(id); }
+        else if (hr) { w = 42; h = 60; x1 = hr.left + hr.width / 2 - 21; y1 = hr.top + hr.height / 2 - 30; }
+        else return;
+      } else {
+        var sr = fxRect(fxSeatEl(seat)); if (!sr) return;
+        ti[seat] = (ti[seat] || 0) + 1;
+        w = 30; h = 43; x1 = sr.left + sr.width / 2 - w / 2 + ((ti[seat] % 5) - 2) * 3; y1 = sr.top + sr.height / 2 - h / 2;
+      }
+      fxFly({ node: back, w: w, h: h, x0: org.left + org.width / 2 - w / 2, y0: org.top + org.height / 2 - h / 2, s0: 0.85, x1: x1, y1: y1, dur: dur, delay: idx * stag, onDone: onDone });
+    });
+  }
+
+  /* a card played: flies from the player's hand (you) or seat (others) to their spot in the middle */
+  function fxPlay(s) {
+    var pl = s.plays[s.plays.length - 1], dst = document.querySelector('.slot.' + posOf(s.me, pl.seat) + ' .card'), dr = fxRect(dst);
+    if (!dr) return;
+    var o = pl.seat === s.me ? fxHand[pl.card] : null, from;
+    if (o) from = { x: o.left, y: o.top, s: o.width / dr.width };
+    else {
+      var sr = fxRect(fxSeatEl(pl.seat)); if (!sr) return;
+      from = { x: sr.left + sr.width / 2 - dr.width * 0.4, y: sr.top + sr.height / 2 - dr.height * 0.4, s: 0.8 };
+    }
+    var node = dst.cloneNode(true);
+    node.classList.remove('win', 'fxh'); node.removeAttribute('data-slotcard');
+    fxHide(pl.card);
+    fxFly({ node: node, w: dr.width, h: dr.height, fs: getComputedStyle(dst).fontSize, x0: from.x, y0: from.y, s0: from.s, x1: dr.left, y1: dr.top, dur: pl.seat === s.me ? 320 : 420,
+            onDone: function () { fxUnhide(pl.card); } });
+  }
+
+  /* a finished trick: after a beat (longer if the fourth card is still flying in) the four cards shrink toward the winner */
+  function fxSweep(s, afterPlay) {
+    setTimeout(function () {
+      try {
+        if (!fxPrev || fxPrev.code !== s.code || fxPrev.round !== s.round || fxPrev.trickNo !== s.trickNo || fxPrev.hold !== 'trick' || !fxOK()) return;
+        var tgt = fxRect(s.win === s.me ? document.querySelector('.hand') : fxSeatEl(s.win)); if (!tgt) return;
+        var cs = document.querySelectorAll('.center .slot .card');
+        for (var i = 0; i < cs.length; i++) (function (c) {
+          var cr = fxRect(c); if (!cr) return;
+          var id = c.getAttribute('data-slotcard'), node = c.cloneNode(true);
+          node.classList.remove('fxh');
+          if (id != null) { fxHidden[id] = 1; fxSwept[id] = 1; }
+          c.classList.add('fxh');
+          fxFly({ node: node, w: cr.width, h: cr.height, fs: getComputedStyle(c).fontSize, x0: cr.left, y0: cr.top, s0: 1,
+                  x1: tgt.left + tgt.width / 2 - cr.width * 0.2, y1: tgt.top + tgt.height / 2 - cr.height * 0.2, s1: 0.4, o1: 0.1, dur: 480 });
+        })(cs[i]);
+      } catch (e) {}
+    }, afterPlay ? 900 : 550);
+  }
+
   /* ---------- rendering ---------- */
   function render() {
     var root = $('app');
@@ -1172,7 +1329,8 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     var T = currentT();
     if (!T) { root.appendChild(el('div', { class: 'stack' }, el('p', { class: 'muted', text: 'Looking for table ' + APP.code })), leaveBtn()); return; }
     if (T.status === 'ended') { root.appendChild(el('div', { class: 'stack' }, el('div', { class: 'panel' }, el('h1', { text: 'Table closed' }), el('p', { class: 'muted', text: 'The host ended table ' + APP.code + '.' })), leaveBtn())); return; }
-    root.appendChild(T.status === 'lobby' ? lobbyScreen(T) : gameScreen(T));
+    if (T.status === 'lobby') { root.appendChild(lobbyScreen(T)); fxReset(true); }
+    else { root.appendChild(gameScreen(T)); try { fxObserve(T); } catch (e) { fxClear(); } }
   }
   function leaveBtn() { return el('div', { class: 'footer' }, el('button', { class: 'quiet', text: 'Back', onclick: leaveTable })); }
 
@@ -1321,7 +1479,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   }
   function meChip(T, V) {
     var pub = T.pub, on = true;
-    return el('div', { class: 'mechip' + stateCls(pub, V.me) },
+    return el('div', { class: 'mechip' + stateCls(pub, V.me), data: { seat: V.me } },
       el('span', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, V.me)),
       el('span', { class: 'bd', text: badgesOf(pub, V.me).join(' · ') }));
   }
@@ -1339,7 +1497,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       var seat = (V.me + d) % 4, pos = ['right', 'top', 'left'][d - 1];
       var badges = badgesOf(pub, seat);
       var on = APP.online[T.seats[seat]] || isBot(T.seats[seat]);
-      b.appendChild(el('div', { class: 'seat ' + pos + stateCls(pub, seat) },
+      b.appendChild(el('div', { class: 'seat ' + pos + stateCls(pub, seat), data: { seat: seat } },
         el('div', { class: 'nm' }, el('span', { class: 'dot' + (on ? ' on' : '') }), seatName(T, seat)),
         el('div', { text: (pub.handCounts[seat] + (pub.phase === 'BLINDPICK' && seat === pub.dealer ? (pub.poolCounts[seat] || 0) : 0)) + ' cards' }),
         el('div', { class: 'bd', text: badges.join(' · ') })));
@@ -1350,6 +1508,8 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     if (pub.trick) pub.trick.plays.forEach(function (p) {
       var fc = faceCard(p.card);
       if (pub.hold === 'trick' && pub.holdWinner === p.seat) fc.classList.add('win');
+      fc.setAttribute('data-slotcard', p.card);
+      if (fxHidden[p.card]) fc.classList.add('fxh');
       slots[posOf(V.me, p.seat)].appendChild(fc);
     });
     if (pub.hold === 'reveal' && pub.trump && pub.trump.card != null) {
@@ -1514,7 +1674,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     } else {
       V.hand.hand.forEach(function (c) {
         if (pub.hold === 'reveal' && pub.trump && V.me === pub.trump.setter && c === pub.trump.card) return;
-        var cls = 'card ' + SUITCLS[E.suitOf(c)] + (UI.sel === c ? ' sel' : '') + (legal && !legal[c] ? ' dim' : '');
+        var cls = 'card ' + SUITCLS[E.suitOf(c)] + (UI.sel === c ? ' sel' : '') + (legal && !legal[c] ? ' dim' : '') + (fxHidden[c] ? ' fxh' : '');
         var r = E.rankOf(c);
         h.appendChild(el('button', { class: cls, data: { card: c }, 'aria-label': E.cardName(c), onclick: function () { onCardTap(c, pub, V); } },
           el('span', { text: r > 10 ? { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] : String(r) }), el('span', { class: 's', text: E.SYM[E.suitOf(c)] })));
