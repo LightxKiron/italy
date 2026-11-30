@@ -397,7 +397,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       bonus: null, bonusBids: [], bonusK: 0,
       trump: null, mode: null, window: [null, null, null, null],
       trick: null, trickNo: 0, tricksWon: [0, 0], pile: [], turn: null,
-      last: null, lastRound: null, log: [], hold: null
+      last: null, lastRound: null, log: [], hold: null, oppTrump: null
     };
   }
 
@@ -432,7 +432,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     S.bonus = null; S.bonusBids = []; S.bonusK = 0;
     S.trump = null; S.mode = null; S.window = [null, null, null, null];
     S.trick = null; S.trickNo = 0; S.tricksWon = [0, 0]; S.pile = [];
-    S.last = null; S.lastRound = null; S.hold = null;
+    S.last = null; S.lastRound = null; S.hold = null; S.oppTrump = null;
     S.round++; S.phase = 'THROW1'; S.turn = nx(S.dealer);
     ev.push({ k: 'deal', round: S.round, dealer: S.dealer });
     return finish(S, ev);
@@ -510,6 +510,14 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     }
   }
 
+  /* Fixed once all 13 cards are dealt: did either opponent of the setter get at least one card of the trump suit? Cards played since do not matter.
+     Kept only in the host's secret state; a reveal while this is false dismisses the round. */
+  function oppHadTrump(S, setter) {
+    return [(setter + 1) % 4, (setter + 3) % 4].some(function (o) {
+      return S.hands[o].some(function (c) { return suitOf(c) === S.trump.suit; });
+    });
+  }
+
   function hSetTrump(S, seat, a, ev) {
     if (seat !== S.turn) return fail('not your turn');
     if (a.t === 'settrump') {
@@ -518,6 +526,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       S.trump = { card: a.card, suit: suitOf(a.card), setter: seat, revealed: false };
       S.mode = 'normal';
       dealRest(S, -1);
+      S.oppTrump = oppHadTrump(S, seat);
       S.phase = 'WINDOW'; S.turn = null;
       ev.push({ k: 'trumpset', seat: seat });
       return null;
@@ -544,6 +553,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     S.pending[seat] = [];
     S.trump = { card: card, suit: suitOf(card), setter: seat, revealed: false };
     S.mode = 'normal';
+    S.oppTrump = oppHadTrump(S, seat);
     S.phase = 'WINDOW'; S.turn = null;
     ev.push({ k: 'trumpset', seat: seat });
     return null;
@@ -648,8 +658,15 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       T.revealed = true;
       S.hands[T.setter].push(T.card);
       tr.revealer = seat;
-      S.hold = 'reveal';
       ev.push({ k: 'reveal', seat: seat, card: T.card, suit: T.suit });
+      if (S.oppTrump === false) {
+        /* neither opponent of the setter was dealt a card of the trump suit: the round is dismissed on the spot, no one has to agree */
+        dismiss(S, 'oppnotrump', T.setter, ev);
+        S.lastRound.card = T.card; S.lastRound.suit = T.suit;
+        ev[ev.length - 1].card = T.card; ev[ev.length - 1].suit = T.suit;
+        return null;
+      }
+      S.hold = 'reveal';
       return null;
     }
     if (a.t !== 'play') return fail('bad action');
@@ -1553,7 +1570,9 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       case 'reveal': return n(e.seat) + ' asked for the trump: ' + E.cardName(e.card);
       case 'play': return n(e.seat) + ' played ' + E.cardName(e.card);
       case 'trick': return n(e.winner) + ' won trick ' + e.n;
-      case 'dismiss': return e.reason === 'trumpunrevealed' ? 'Round void: trump was never revealed' : n(e.seat) + ' threw the round and ' + WHY[e.reason];
+      case 'dismiss':
+        if (e.reason === 'oppnotrump') return 'Round void: neither opponent of ' + n(e.seat) + ' held ' + E.SYM[e.suit] + ' (trump was ' + E.cardName(e.card) + ')';
+        return e.reason === 'trumpunrevealed' ? 'Round void: trump was never revealed' : n(e.seat) + ' threw the round and ' + WHY[e.reason];
       case 'score': return 'Score ' + e.scores[0] + ' to ' + e.scores[1];
       default: return null;
     }
@@ -1637,7 +1656,8 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
         break;
       case 'ROUNDEND': case 'GAMEOVER': {
         var lr = pub.lastRound, mt = me % 2;
-        if (lr && lr.dismissed) text = lr.dismissed === 'trumpunrevealed' ? 'Round void: the trump was never revealed. No score.' : who(lr.by) + ' threw the round (' + WHY[lr.dismissed] + '). No score.';
+        if (lr && lr.dismissed) text = lr.dismissed === 'oppnotrump' ? 'Round void: neither opponent of ' + who(lr.by) + ' held ' + E.SYM[lr.suit] + ' (trump was ' + E.cardName(lr.card) + '). No score.'
+          : lr.dismissed === 'trumpunrevealed' ? 'Round void: the trump was never revealed. No score.' : who(lr.by) + ' threw the round (' + WHY[lr.dismissed] + '). No score.';
         else if (lr) {
           var made = lr.tricks[lr.by % 2] >= lr.level;
           text = (lr.mode === 'bonus' ? 'Bonus ' : 'Call ') + lr.level + ' by ' + who(lr.by) + (made ? ' made. ' : ' failed. ') + 'Tricks: us ' + lr.tricks[mt] + ', them ' + lr.tricks[1 - mt] + '. Score change: us ' + (lr.delta[mt] > 0 ? '+' : '') + lr.delta[mt] + ', them ' + (lr.delta[1 - mt] > 0 ? '+' : '') + lr.delta[1 - mt] + '.';

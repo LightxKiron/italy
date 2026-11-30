@@ -26,6 +26,7 @@ Play: https://lightxkiron.github.io/italy/ — the host creates a table and shar
 - The host's browser runs the rules engine and is the only writer of game state. Players write only their own move and join rows.
 - Hands are stored one row per player; the database only lets that player (and the host) read it.
 - Asking for the trump is its own step: tap *Ask trump reveal* (no card needed), then play a trump card if you hold one. The revealed card shows large in the middle for 4 s, and a finished trick stays on the table for 2 s with its winner highlighted. Whoever is to move is outlined in gold and whoever holds the call in red. The host's page times both holds, so keep it in the foreground.
+- Void trump rule: if neither opponent of the trump setter was dealt a single card of the trump suit (counted from the 13 dealt cards, whatever was played since), the round is dismissed automatically the moment anyone asks for the trump reveal. Nobody has to agree; scores stay, the dealer rotates. If one opponent had at least one trump-suit card, or nobody asks for the reveal, play simply continues.
 - Turn the phone sideways for a wider hand: the table and your hand sit on the left, the status, buttons and the last trick on the right. The footer has *Fullscreen + landscape* (Android Chrome); iPhones just rotate.
 - Players are anonymous accounts with a display name. Presence (online dots, pause on disconnect) uses Supabase Realtime.
 - Free Supabase projects pause after about a week without activity; resume it from the dashboard before game night.
