@@ -397,7 +397,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       bonus: null, bonusBids: [], bonusK: 0,
       trump: null, mode: null, window: [null, null, null, null],
       trick: null, trickNo: 0, tricksWon: [0, 0], pile: [], turn: null,
-      last: null, lastRound: null, log: [], hold: null, oppTrump: null
+      last: null, lastRound: null, log: [], hold: null, oppTrump: null, voids: [[], [], [], []]
     };
   }
 
@@ -432,7 +432,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     S.bonus = null; S.bonusBids = []; S.bonusK = 0;
     S.trump = null; S.mode = null; S.window = [null, null, null, null];
     S.trick = null; S.trickNo = 0; S.tricksWon = [0, 0]; S.pile = [];
-    S.last = null; S.lastRound = null; S.hold = null; S.oppTrump = null;
+    S.last = null; S.lastRound = null; S.hold = null; S.oppTrump = null; S.voids = [[], [], [], []];
     S.round++; S.phase = 'THROW1'; S.turn = nx(S.dealer);
     ev.push({ k: 'deal', round: S.round, dealer: S.dealer });
     return finish(S, ev);
@@ -678,6 +678,8 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
       tr.led = suitOf(card);
       if (S.mode === 'bonus' && T.suit === null) { T.suit = tr.led; ev.push({ k: 'trumpsuit', suit: T.suit }); }
     }
+    if (!S.voids) S.voids = [[], [], [], []];
+    if (tr.plays.length && suitOf(card) !== tr.led && S.voids[seat].indexOf(tr.led) < 0) S.voids[seat].push(tr.led);
     removeCard(S.hands[seat], card);
     tr.plays.push({ seat: seat, card: card, counted: S.mode === 'bonus' ? true : !!T.revealed });
     ev.push({ k: 'play', seat: seat, card: card });
@@ -786,10 +788,121 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
     };
   }
 
+  /* ---------- practice bots: pure decision functions over the host's state ----------
+     Fair play: a bot uses only what a human at the table could know (its own hand, the cards already played, which suit each player
+     failed to follow, the bids, the revealed trump). It never reads another hand. Cards carry no points, only tricks count. */
+  function bLow(a) { var b = null; a.forEach(function (c) { if (b === null || rankOf(c) < rankOf(b)) b = c; }); return b; }
+  function bCtx(S, seat) {
+    var T = S.trump, tr = S.trick || { plays: [], led: null }, seen = {}, mine = S.hands[seat].slice();
+    if (T && T.card != null && T.setter === seat && !T.revealed && S.mode === 'normal') mine.push(T.card);
+    mine.forEach(function (c) { seen[c] = 1; });
+    (S.pile || []).forEach(function (c) { seen[c] = 1; });
+    tr.plays.forEach(function (p) { seen[p.card] = 1; });
+    return { S: S, T: T, seat: seat, tr: tr, seen: seen, ts: (T && T.suit != null) ? T.suit : null, counted: S.mode === 'bonus' || !!(T && T.revealed) };
+  }
+  /* is there a higher card of the same suit that is neither in my hand nor played? (if not, this card is the master of its suit) */
+  function bHigher(x, c) {
+    for (var r = rankOf(c) + 1; r <= 14; r++) if (!x.seen[suitOf(c) * 13 + r - 2]) return true;
+    return false;
+  }
+  function bUnseen(x, suit) { var n = 0; for (var r = 2; r <= 14; r++) if (!x.seen[suit * 13 + r - 2]) n++; return n; }
+  function bVoid(x, s, suit) { return !!(x.S.voids && x.S.voids[s] && x.S.voids[s].indexOf(suit) >= 0); }
+  function bOppVoid(x, suit) { return bVoid(x, (x.seat + 1) % 4, suit) || bVoid(x, (x.seat + 3) % 4, suit); }
+  function bBest(x, plays) {
+    var led = x.tr.led, ts = x.ts, best = null;
+    if (ts !== null && led !== ts) plays.forEach(function (p) { if (p.counted && suitOf(p.card) === ts && (!best || rankOf(p.card) > rankOf(best.card))) best = p; });
+    if (!best) plays.forEach(function (p) { if (suitOf(p.card) === led && (!best || rankOf(p.card) > rankOf(best.card))) best = p; });
+    return best;
+  }
+  function bWins(x, c) { return bBest(x, x.tr.plays.concat([{ seat: x.seat, card: c, counted: x.counted }])).seat === x.seat; }
+  /* can the winning card of my partner still be beaten by someone who plays after me? */
+  function bRisky(x, best) {
+    if (bHigher(x, best.card)) return true;
+    if (suitOf(best.card) === x.tr.led) for (var k = 1; k <= 3 - x.tr.plays.length; k++) {
+      var s = (x.seat + k) % 4;
+      if (s % 2 !== x.seat % 2 && bVoid(x, s, x.tr.led)) return true;
+    }
+    return false;
+  }
+  /* throw away the cheapest card: not a trump, not a master if avoidable */
+  function bDiscard(x, cards) {
+    var nt = cards.filter(function (c) { return x.ts === null || suitOf(c) !== x.ts; });
+    var pool = nt.length ? nt : cards;
+    var nm = pool.filter(function (c) { return bHigher(x, c); });
+    return bLow(nm.length ? nm : pool);
+  }
+  function bLead(x, o) {
+    var cards = o.cards, ts = x.ts;
+    var nt = cards.filter(function (c) { return ts === null || suitOf(c) !== ts; });
+    var safe = nt.filter(function (c) { return !bOppVoid(x, suitOf(c)); });
+    var masters = safe.filter(function (c) { return !bHigher(x, c); });
+    if (masters.length) {
+      var cnt = {}, bs = null;
+      cards.forEach(function (c) { cnt[suitOf(c)] = (cnt[suitOf(c)] || 0) + 1; });
+      masters.forEach(function (c) { if (bs === null || cnt[suitOf(c)] > cnt[bs]) bs = suitOf(c); });
+      return bLow(masters.filter(function (c) { return suitOf(c) === bs; }));
+    }
+    if (x.counted && ts !== null) {
+      var tm = cards.filter(function (c) { return suitOf(c) === ts && !bHigher(x, c); });
+      if (tm.length && bUnseen(x, ts) > 0) return bLow(tm);
+    }
+    return bLow(safe.length ? safe : (nt.length ? nt : cards));
+  }
+  function botPlay(S, seat) {
+    var o = playOptions(S, seat); if (!o) return null;
+    var x = bCtx(S, seat), tr = x.tr, cards = o.cards, ts = x.ts;
+    function play(c) { return { t: 'play', card: c }; }
+    if (!tr.plays.length) return play(bLead(x, o));
+    var led = tr.led, best = bBest(x, tr.plays), partnerWin = best.seat % 2 === seat % 2, left = 3 - tr.plays.length;
+    if (tr.revealer === seat) {
+      var rw = cards.filter(function (c) { return bWins(x, c); });
+      if (rw.length) return play(bLow(rw));
+      return play(ts !== null && cards.every(function (c) { return suitOf(c) === ts; }) ? bLow(cards) : bDiscard(x, cards));
+    }
+    var follow = cards.filter(function (c) { return suitOf(c) === led; });
+    if (follow.length) {
+      if (partnerWin) {
+        if (left === 0 || !bRisky(x, best)) return play(bLow(follow));
+        var m = follow.filter(function (c) { return bWins(x, c) && !bHigher(x, c); });
+        return play(bLow(m.length ? m : follow));
+      }
+      var win = follow.filter(function (c) { return bWins(x, c); });
+      if (!win.length) return play(bLow(follow));
+      if (left === 0) return play(bLow(win));
+      var mw = win.filter(function (c) { return !bHigher(x, c); });
+      return play(bLow(mw.length ? mw : win));
+    }
+    if (partnerWin) return play(bDiscard(x, cards));
+    if (x.counted) {
+      var tw = cards.filter(function (c) { return ts !== null && suitOf(c) === ts && bWins(x, c); });
+      return play(tw.length ? bLow(tw) : bDiscard(x, cards));
+    }
+    if (o.reveal && ts !== null && o.reveal.cards.some(function (c) { return suitOf(c) === ts; })) return { t: 'reveal' };
+    return play(bDiscard(x, cards));
+  }
+  function botMove(S, seat) {
+    var h = S.hands[seat];
+    switch (S.phase) {
+      case 'THROW1': return { t: h.some(isHonor) ? 'continue1' : 'throw1' };
+      case 'BID': return { t: 'bid', level: (h.filter(isHonor).length >= 3 && !S.call) ? 7 : 0 };
+      case 'SETTRUMP': {
+        var cnt = [0, 0, 0, 0], str = [0, 0, 0, 0], best = 0, i;
+        h.forEach(function (c) { cnt[suitOf(c)]++; if (isHonor(c)) str[suitOf(c)] += rankOf(c) - 9; });
+        for (i = 1; i < 4; i++) if (cnt[i] > cnt[best] || (cnt[i] === cnt[best] && str[i] > str[best])) best = i;
+        return { t: 'settrump', card: bLow(h.filter(function (c) { return suitOf(c) === best; })) };
+      }
+      case 'BLINDPICK': return { t: 'blindpick', index: 0 };
+      case 'WINDOW': return { t: 'window', choice: throwReason(S, seat) ? 'throw' : 'continue' };
+      case 'BONUS': return { t: 'bonus', level: 0 };
+      case 'PLAY': return botPlay(S, seat);
+    }
+    return null;
+  }
+
   var api = {
     suitOf: suitOf, rankOf: rankOf, isHonor: isHonor, cardName: cardName, teamOf: teamOf, SYM: SYM,
     newGame: newGame, shuffledDeck: shuffledDeck, startRound: startRound, act: act,
-    playOptions: playOptions, release: release, throwReason: throwReason, waiting: waiting,
+    playOptions: playOptions, release: release, throwReason: throwReason, waiting: waiting, botMove: botMove,
     publicView: publicView, handView: handView, computeDelta: computeDelta, decide: decide
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -982,46 +1095,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
   }
   setInterval(pauseTick, 3000);
 
-  /* ---------- practice bots (host page only; a bot is a seat holder 'bot-N' with no database rows) ---------- */
-  function botPlay(S, seat) {
-    var o = E.playOptions(S, seat); if (!o) return null;
-    var tr = S.trick, T = S.trump;
-    function lo(a) { return a.slice().sort(function (x, y) { return E.rankOf(x) - E.rankOf(y); })[0]; }
-    function hi(a) { return a.slice().sort(function (x, y) { return E.rankOf(y) - E.rankOf(x); })[0]; }
-    if (!tr.plays.length) return { t: 'play', card: hi(o.cards) };
-    var led = tr.led, ts = T.suit, best = null;
-    if (ts !== null && led !== ts) tr.plays.forEach(function (p) { if (p.counted && E.suitOf(p.card) === ts && (!best || E.rankOf(p.card) > E.rankOf(best.card))) best = p; });
-    if (!best) tr.plays.forEach(function (p) { if (E.suitOf(p.card) === led && (!best || E.rankOf(p.card) > E.rankOf(best.card))) best = p; });
-    var partnerWins = best.seat % 2 === seat % 2;
-    if (tr.revealer === seat) return { t: 'play', card: partnerWins ? lo(o.cards) : hi(o.cards) };
-    var mine = o.cards.filter(function (c) { return E.suitOf(c) === led; });
-    if (mine.length) {
-      if (partnerWins) return { t: 'play', card: lo(mine) };
-      var top = hi(mine);
-      return { t: 'play', card: (E.suitOf(best.card) === led && E.rankOf(top) > E.rankOf(best.card)) ? top : lo(mine) };
-    }
-    if (o.reveal && (!partnerWins || S.trickNo >= 9)) return { t: 'reveal' };
-    return { t: 'play', card: lo(o.cards) };
-  }
-  function botMove(S, seat) {
-    var h = S.hands[seat];
-    switch (S.phase) {
-      case 'THROW1': return { t: h.some(E.isHonor) ? 'continue1' : 'throw1' };
-      case 'BID': return { t: 'bid', level: (h.filter(E.isHonor).length >= 3 && !S.call) ? 7 : 0 };
-      case 'SETTRUMP': {
-        var cnt = [0, 0, 0, 0], best = 0, pick = null, i;
-        h.forEach(function (c) { cnt[E.suitOf(c)]++; });
-        for (i = 1; i < 4; i++) if (cnt[i] > cnt[best]) best = i;
-        h.forEach(function (c) { if (E.suitOf(c) === best && (pick === null || E.rankOf(c) < E.rankOf(pick))) pick = c; });
-        return { t: 'settrump', card: pick };
-      }
-      case 'BLINDPICK': return { t: 'blindpick', index: 0 };
-      case 'WINDOW': return { t: 'window', choice: E.throwReason(S, seat) ? 'throw' : 'continue' };
-      case 'BONUS': return { t: 'bonus', level: 0 };
-      case 'PLAY': return botPlay(S, seat);
-    }
-    return null;
-  }
+  /* ---------- practice bots (host page only; a bot is a seat holder 'bot-N' with no database rows; the decisions live in the engine as E.botMove) ---------- */
   var botQ = false, botErr = 0;
   function botTick() {
     if (botQ || botErr > 2 || !G || G.status !== 'playing' || G.paused.length) return;
@@ -1035,7 +1109,7 @@ input.code { text-transform: uppercase; letter-spacing: 0.25em; width: 7.5em; te
         for (var k = 0; k < seats.length; k++) {
           if (!G || G.status !== 'playing' || G.paused.length) return;
           if (k > 0 && G.S.phase !== 'WINDOW') break;
-          var seat = seats[k], a = botMove(G.S, seat);
+          var seat = seats[k], a = E.botMove(G.S, seat);
           if (!a) continue;
           var r = E.act(G.S, seat, a);
           if (!r.ok) { botErr++; toast('Bot could not move: ' + r.err); continue; }

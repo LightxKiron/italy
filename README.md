@@ -36,7 +36,11 @@ Play: https://lightxkiron.github.io/italy/ — the host creates a table and shar
 On the host's Seats screen every seat has a *Bot (practice)* option, so you can play alone (you in a seat plus three bots, or all four seats as bots and just watch) or mix friends and bots.
 
 - Bots run only in the host's page, so keep it open. They write nothing to the database.
-- Bots are simple: they call 7 only with three or more honors, never bid a bonus, follow suit, and try to win a trick only when it is cheap.
+- Bots play fair but sensibly: they use only what a person at the table could know (own hand, cards already played, who failed to follow suit, the bids, the revealed trump) and never look at other hands.
+  - They call 7 only with three or more honors, never bid a bonus, and set the trump from their longest suit (stronger honors break ties).
+  - Leading: the highest card still unplayed in its suit (so a King only once the Ace is gone), else a low card from a suit no opponent is known to be void in; with the trump revealed they lead a top trump to draw the others out.
+  - Following: win as cheaply as possible, play low when a partner is winning safely, and never trump or over-trump a partner. With no card of the led suit they trump an opponent's winning card with the lowest trump that wins (or over-trump minimally), otherwise throw away the cheapest card.
+  - They ask for the trump reveal only when an opponent is winning and they hold trump.
 - Bots never count as offline, so they cannot pause the game. While a real player is disconnected, bots stand still like everyone else.
 
 ## Card animations
